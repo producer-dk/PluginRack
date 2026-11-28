@@ -14,7 +14,7 @@ if [[ $target == mac || $target == all ]]; then
 fi
 if [[ $target == windows || $target == win || $target == all ]]; then
   windows/release.sh
-  cp "windows/build/release/$PR_PACKAGE_NAME-$PR_VERSION-windows-setup.exe" "windows/build/release/$PR_PACKAGE_NAME-$PR_VERSION-windows.zip" "dist/$PR_VERSION/"
+  cp windows/build/release/$PR_PACKAGE_NAME-$PR_VERSION-windows* "dist/$PR_VERSION/"
 fi
 ( cd "dist/$PR_VERSION" && shasum -a 256 "$PR_PACKAGE_NAME-$PR_VERSION"-* > SHA256SUMS.txt && cat SHA256SUMS.txt )
 echo "Release $PR_VERSION (build $PR_BUILD): dist/$PR_VERSION/"

@@ -3,7 +3,7 @@
 이 프로젝트의 주요 변경 사항을 버전별로 적어요. 버전 규칙은 [Semantic Versioning](https://semver.org/lang/ko/)을 따라요.
 새 버전은 `./scripts/bump-version.sh <x.y.z|major|minor|patch>`로 시작해요.
 
-## [Unreleased]
+## [1.1.0] - 2026-11-28
 
 ### 변경
 - 제품 이름을 dk PLUG-IN-RACK으로 변경하고 macOS 및 Windows 아이콘을 교체했어요.
