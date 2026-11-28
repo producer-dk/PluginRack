@@ -25,12 +25,13 @@ VIAddVersionKey /LANG=1042 "ProductName" "${APP}"
 VIAddVersionKey /LANG=1042 "CompanyName" "Producer dk"
 VIAddVersionKey /LANG=1042 "FileDescription" "${APP} 설치 프로그램"
 VIAddVersionKey /LANG=1042 "FileVersion" "${VERSION}"
+VIAddVersionKey /LANG=1042 "ProductVersion" "${VERSION}"
 VIAddVersionKey /LANG=1042 "LegalCopyright" "(c) Producer dk"
 
 !define MUI_ICON "..\res\app.ico"
 !define MUI_UNICON "..\res\app.ico"
 !define MUI_ABORTWARNING
-!define MUI_WELCOMEPAGE_TEXT "${APP}은 Windows에서 재생되는 모든 소리를 VST3 플러그인 체인으로 처리해 원하는 출력 장치로 내보내요.$\r$\n제작 · Producer dk$\r$\n$\r$\n설치 후 앱에서 적용할 출력 장치를 고르면 추가 설치 없이 바로 동작해요(APO). 그 방식이 안 되는 장치는 VB-CABLE 같은 가상 오디오 장치로 쓸 수 있어요.$\r$\n$\r$\n[다음]을 눌러 계속하세요."
+!define MUI_WELCOMEPAGE_TEXT "${APP}은 Windows에서 재생되는 모든 소리를 VST3 플러그인 체인으로 처리해 원하는 출력 장치로 내보내요. 제작 · Producer dk$\r$\n$\r$\n[시스템 변경 안내]$\r$\n· 앱에서 출력 장치를 고르면, 확인을 받은 뒤 그 장치의 Windows 오디오 효과 설정에 ${APP}(APO)을 등록해요. 그 장치로 나가는 모든 소리에 적용돼요.$\r$\n· 업데이트를 설치할 때는 Windows 오디오 서비스가 잠깐 멈췄다가 다시 시작돼요.$\r$\n· 제거하면 장치의 오디오 효과 설정을 원래대로 되돌려요.$\r$\n$\r$\n[다음]을 눌러 계속하세요."
 !define MUI_FINISHPAGE_RUN "$INSTDIR\PluginRack.exe"
 !define MUI_FINISHPAGE_RUN_TEXT "${APP} 실행"
 !define MUI_FINISHPAGE_SHOWREADME

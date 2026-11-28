@@ -63,20 +63,24 @@ for s in src/*.cpp; do
   o=$OBJ/app_${${s:t}%.*}.o; compile $s $o "" -Wall -Wno-unknown-pragmas -Wno-missing-braces; appobjs+=$o
 done
 compile src/vst3scan.cpp $OBJ/vst3scan.o "" -Wall
-$WINDRES -I res -DPR_V1=${PR_VERSION_PARTS[1]} -DPR_V2=${PR_VERSION_PARTS[2]} -DPR_V3=${PR_VERSION_PARTS[3]} -DPR_BUILD=$PR_BUILD \
-  "-DPR_VERSION_STR=\\\"$PR_VERSION\\\"" res/app.rc -O coff -o $OBJ/app.res
-$WINDRES apo/apotool.rc -O coff -o $OBJ/apotool.res
+# Every binary gets the same ProductName/ProductVersion (res/version.rc): code signing checks them.
+RCDEFS=(-I res -DPR_V1=${PR_VERSION_PARTS[1]} -DPR_V2=${PR_VERSION_PARTS[2]} -DPR_V3=${PR_VERSION_PARTS[3]} -DPR_BUILD=$PR_BUILD
+  "-DPR_VERSION_STR=\\\"$PR_VERSION\\\"")
+$WINDRES $RCDEFS res/app.rc -O coff -o $OBJ/app.res
+$WINDRES $RCDEFS res/vst3scan.rc -O coff -o $OBJ/vst3scan.res
+$WINDRES $RCDEFS apo/apo.rc -O coff -o $OBJ/apo.res
+$WINDRES $RCDEFS apo/apotool.rc -O coff -o $OBJ/apotool.res
 LIBS=(-lole32 -loleaut32 -luuid -lcomctl32 -lcomdlg32 -lgdi32 -luser32 -lshell32 -lshlwapi -lavrt -lksuser -lwinmm -ldwmapi -luxtheme -lpropsys)
 LDFLAGS=($LDSTATIC -municode)
 $CXX $LDFLAGS -mwindows $appobjs $OBJ/app.res $OBJ/libvst3host.a $LIBS -o $DIST/PluginRack.exe
-$CXX $LDFLAGS -mconsole $OBJ/vst3scan.o $OBJ/app_common.o $OBJ/libvst3host.a $LIBS -o $DIST/vst3scan.exe
+$CXX $LDFLAGS -mconsole $OBJ/vst3scan.o $OBJ/vst3scan.res $OBJ/app_common.o $OBJ/libvst3host.a $LIBS -o $DIST/vst3scan.exe
 # APO: the system effect DLL loaded by audiodg.exe, and its (elevated) setup tool
 apoobjs=()
 for s in apo/apo.cpp apo/apo_chain.cpp; do
   o=$OBJ/apo_${${s:t}%.*}.o; compile $s $o "" -Wall -Wno-unknown-pragmas -Iapo; apoobjs+=$o
 done
 compile apo/apotool.cpp $OBJ/apotool.o "" -Wall -Wno-unknown-pragmas -Iapo
-$CXX ${LDSTATIC} -shared $apoobjs apo/apo.def $OBJ/libvst3host.a -lole32 -loleaut32 -luuid -luser32 -lgdi32 -lshell32 -lshlwapi \
+$CXX ${LDSTATIC} -shared $apoobjs $OBJ/apo.res apo/apo.def $OBJ/libvst3host.a -lole32 -loleaut32 -luuid -luser32 -lgdi32 -lshell32 -lshlwapi \
   -o $DIST/PluginRackAPO.dll
 $CXX $LDFLAGS -mwindows $OBJ/apotool.o $OBJ/apotool.res -lole32 -loleaut32 -luuid -ladvapi32 -lshell32 -luser32 \
   -o $DIST/PluginRackAPOSetup.exe

@@ -1,0 +1,32 @@
+// Shared VERSIONINFO for every Windows binary. Include it after defining PR_DESC and PR_ORIGNAME
+// (and PR_FILETYPE for a DLL). build.sh passes PR_V1..PR_V3, PR_BUILD and PR_VERSION_STR from ../VERSION.
+// Code signing (SignPath) checks ProductName and ProductVersion of each file, so keep them identical everywhere.
+#include <winver.h>
+#ifndef PR_FILETYPE
+#define PR_FILETYPE VFT_APP
+#endif
+
+VS_VERSION_INFO VERSIONINFO
+FILEVERSION PR_V1,PR_V2,PR_V3,PR_BUILD
+PRODUCTVERSION PR_V1,PR_V2,PR_V3,PR_BUILD
+FILEOS VOS_NT_WINDOWS32
+FILETYPE PR_FILETYPE
+BEGIN
+  BLOCK "StringFileInfo"
+  BEGIN
+    BLOCK "041204B0"
+    BEGIN
+      VALUE "CompanyName", "Producer dk"
+      VALUE "FileDescription", PR_DESC
+      VALUE "FileVersion", PR_VERSION_STR
+      VALUE "ProductName", "dk PLUG-IN-RACK"
+      VALUE "ProductVersion", PR_VERSION_STR
+      VALUE "LegalCopyright", "(c) Producer dk"
+      VALUE "OriginalFilename", PR_ORIGNAME
+    END
+  END
+  BLOCK "VarFileInfo"
+  BEGIN
+    VALUE "Translation", 0x0412, 1200
+  END
+END

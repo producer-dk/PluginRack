@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SignPath artifact configuration "binaries" (pass 1 of .github/workflows/release-windows.yml).
+     Paste it into SignPath: Project > Artifact configurations > binaries. This file is the reference copy;
+     SignPath uses the copy stored in SignPath. The artifact is the zip that upload-artifact makes from
+     windows/build/stage and windows/build/stage-arm64. -->
+<artifact-configuration xmlns="http://signpath.io/artifact-configuration/v1">
+  <parameters>
+    <parameter name="version" required="true" />
+  </parameters>
+  <zip-file>
+    <pe-file-set product-name="dk PLUG-IN-RACK" product-version="${version}">
+      <include path="stage/PluginRack.exe" />
+      <include path="stage/vst3scan.exe" />
+      <include path="stage/PluginRackAPO.dll" />
+      <include path="stage/PluginRackAPOSetup.exe" />
+      <include path="stage-arm64/PluginRack.exe" />
+      <include path="stage-arm64/vst3scan.exe" />
+      <include path="stage-arm64/PluginRackAPO.dll" />
+      <include path="stage-arm64/PluginRackAPOSetup.exe" />
+      <for-each>
+        <authenticode-sign />
+      </for-each>
+    </pe-file-set>
+  </zip-file>
+</artifact-configuration>

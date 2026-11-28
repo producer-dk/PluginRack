@@ -3,7 +3,7 @@
 컴퓨터에서 재생되는 **모든 소리**를 실제 **AU / VST3 플러그인** 체인으로 처리해서 원하는 출력 장치로 내보내는 앱이에요.
 macOS와 Windows를 지원해요.
 
-**[다운로드](https://github.com/producer-dk/PluginRack/releases/latest) · [사용 안내](docs/guide-ko.md)** — 설치, 처음 설정, 문제 해결
+**[다운로드](https://github.com/producer-dk/PluginRack/releases/latest) · [사용 안내](docs/guide-ko.md) · [Code signing policy](#code-signing-policy)** — 설치, 처음 설정, 문제 해결
 
 ```
 시스템 오디오 ──▶ 플러그인 1 ──▶ 플러그인 2 ──▶ … ──▶ 출력 장치
@@ -107,7 +107,9 @@ APO 로그는 `C:\ProgramData\PluginRack\apo-log.txt`, 설치 로그는 `PluginR
    git push --follow-tags
    ```
 
-4. GitHub Releases에 `dist/<버전>/` 파일을 올려요(`gh release create v1.1.0 dist/1.1.0/*`).
+4. 태그를 올리면 GitHub Actions(`.github/workflows/release-windows.yml`)가 Windows 파일을 빌드해서 그 버전의
+   GitHub Release에 올려요. 코드 서명이 설정되어 있으면 서명 승인을 기다렸다가 서명된 파일을 올려요([코드 서명](docs/code-signing.md)).
+   Mac 파일은 직접 올려요(`gh release upload v1.1.0 dist/1.1.0/*-mac.*`, 릴리스가 아직 없으면 `gh release create`).
 
 앱 버전은 빌드할 때 `VERSION`에서 자동으로 들어가요(macOS `Info.plist`, Windows 파일 속성·설치 프로그램).
 빌드 번호는 git 커밋 수예요.
@@ -128,6 +130,24 @@ mac/app-store/prepare-sandbox-preview.sh "mac/build/dk PLUG-IN-RACK.app" "/tmp/S
 # 제출용 .pkg (Apple Distribution · Mac Installer Distribution 인증서와 프로비저닝 프로필 필요)
 TEAM_ID=… BUNDLE_ID=… PROFILE=….provisionprofile mac/app-store/build-app-store.sh
 ```
+
+## Code signing policy
+
+Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org).
+
+> 신청 준비 중이에요. 승인되기 전에 배포된 Windows 파일은 서명되어 있지 않아요.
+
+- Windows 배포 파일(설치 파일, `PluginRack.exe`, `vst3scan.exe`, `PluginRackAPO.dll`, `PluginRackAPOSetup.exe`)은 이 저장소의
+  소스로 GitHub Actions에서 빌드한 것만 서명해요(`.github/workflows/release-windows.yml`).
+- 역할 / Team roles
+  - Committers and reviewers: [producer-dk](https://github.com/producer-dk)
+  - Approvers: [producer-dk](https://github.com/producer-dk)
+- 다른 사람의 변경(Pull request)은 Committer가 검토한 뒤에 합쳐요. 모든 서명 요청은 Approver가 직접 승인해요.
+- 개인정보 / Privacy: 이 프로그램은 사용자가 요청하지 않는 한 어떤 정보도 다른 네트워크 시스템으로 보내지 않아요.
+  This program will not transfer any information to other networked systems unless specifically requested by the user
+  or the person installing or operating it. 자세한 내용: [개인정보 처리방침](PRIVACY.md)
+- 시스템 변경: 앱에서 출력 장치를 고르면 확인을 받은 뒤 그 장치의 Windows 오디오 효과 설정에 APO를 등록해요.
+  제거하면 원래 설정으로 되돌려요.
 
 ## 라이선스
 

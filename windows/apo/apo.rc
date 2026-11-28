@@ -1,0 +1,6 @@
+#include <windows.h>
+
+#define PR_DESC "dk PLUG-IN-RACK audio effect (APO)"
+#define PR_ORIGNAME "PluginRackAPO.dll"
+#define PR_FILETYPE VFT_DLL
+#include "version.rc"

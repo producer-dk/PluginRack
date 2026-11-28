@@ -1,0 +1,123 @@
+# Builds the Windows release on a GitHub-hosted runner and attaches it to the GitHub release for the tag.
+#
+# Code signing (SignPath Foundation, docs/code-signing.md) turns on by itself once these are set in the
+# repository settings; until then the release is built and uploaded unsigned:
+#   variable SIGNPATH_ORGANIZATION_ID, variable SIGNPATH_PROJECT_SLUG, secret SIGNPATH_API_TOKEN
+# Signing runs in two passes because the installer packs the binaries: the staged exe/dll files first, then the
+# installer built from them. Each pass waits for a manual approval in SignPath.
+name: release-windows
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+permissions:
+  contents: write  # create the release / upload its files
+  actions: read    # SignPath downloads the workflow artifacts
+jobs:
+  windows:
+    runs-on: macos-15
+    env:
+      SIGN: ${{ vars.SIGNPATH_ORGANIZATION_ID != '' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          fetch-depth: 0  # PR_BUILD is the commit count
+      - name: Read version
+        id: ver
+        run: |
+          v=$(tr -d ' \n\r' < VERSION)
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+          if [[ "$GITHUB_REF_TYPE" == tag && "$GITHUB_REF_NAME" != "v$v" ]]; then
+            echo "tag $GITHUB_REF_NAME does not match VERSION $v" >&2; exit 1
+          fi
+      - name: Install toolchains
+        run: brew install mingw-w64 makensis
+      - name: Install llvm-mingw
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LLVM_MINGW_VERSION: "20261117"
+        run: |
+          gh release download "$LLVM_MINGW_VERSION" -R mstorsjo/llvm-mingw -p "llvm-mingw-$LLVM_MINGW_VERSION-ucrt-macos-universal.tar.xz" -D "$RUNNER_TEMP"
+          mkdir -p "$RUNNER_TEMP/toolchains"
+          tar -xJf "$RUNNER_TEMP/llvm-mingw-$LLVM_MINGW_VERSION-ucrt-macos-universal.tar.xz" -C "$RUNNER_TEMP/toolchains"
+          echo "LLVM_MINGW=$RUNNER_TEMP/toolchains/llvm-mingw-$LLVM_MINGW_VERSION-ucrt-macos-universal" >> "$GITHUB_ENV"
+      - name: Build and stage binaries
+        run: windows/release.sh stage
+
+      # Pass 1: PluginRack.exe, vst3scan.exe, PluginRackAPO.dll, PluginRackAPOSetup.exe (x64 and ARM64).
+      # The artifact holds stage/ and stage-arm64/ (see .signpath/binaries.xml).
+      - name: Upload unsigned binaries
+        id: unsigned-binaries
+        if: env.SIGN == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: unsigned-binaries
+          if-no-files-found: error
+          path: |
+            windows/build/stage/*.exe
+            windows/build/stage/*.dll
+            windows/build/stage-arm64/*.exe
+            windows/build/stage-arm64/*.dll
+      - name: Sign binaries
+        if: env.SIGN == 'true'
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: release-signing
+          artifact-configuration-slug: binaries
+          github-artifact-id: ${{ steps.unsigned-binaries.outputs.artifact-id }}
+          parameters: |
+            version: ${{ toJSON(steps.ver.outputs.version) }}
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 86400  # waits for the manual approval
+          output-artifact-directory: windows/build
+
+      - name: Package installer and zips
+        run: windows/release.sh package
+
+      # Pass 2: the installer (its files were signed in pass 1, so the zips are already complete).
+      - name: Upload unsigned installer
+        id: unsigned-installer
+        if: env.SIGN == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: unsigned-installer
+          if-no-files-found: error
+          path: windows/build/release/*-windows-setup.exe
+      - name: Sign installer
+        if: env.SIGN == 'true'
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: release-signing
+          artifact-configuration-slug: installer
+          github-artifact-id: ${{ steps.unsigned-installer.outputs.artifact-id }}
+          parameters: |
+            version: ${{ toJSON(steps.ver.outputs.version) }}
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 86400
+          output-artifact-directory: windows/build/release
+
+      - name: Checksums
+        run: cd windows/build/release && shasum -a 256 dk-plug-in-rack-* > SHA256SUMS-windows.txt && cat SHA256SUMS-windows.txt
+      - uses: actions/upload-artifact@v7
+        with:
+          name: dk-plug-in-rack-${{ steps.ver.outputs.version }}-windows
+          path: windows/build/release/*
+      - name: Attach to the GitHub release
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          files=(windows/build/release/*)
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" "${files[@]}" --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" "${files[@]}" --title "dk PLUG-IN-RACK ${{ steps.ver.outputs.version }}" \
+              --notes "변경 사항은 [CHANGELOG.md](https://github.com/${{ github.repository }}/blob/main/CHANGELOG.md)에 있어요. Windows 파일의 코드 서명: [Code signing policy](https://github.com/${{ github.repository }}#code-signing-policy)"
+          fi

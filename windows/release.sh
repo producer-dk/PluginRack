@@ -4,10 +4,20 @@
 #   windows/build/release/dk-plug-in-rack-<ver>-windows.zip         portable copy
 #   windows/build/release/dk-plug-in-rack-<ver>-windows-arm64.zip   portable copy for Windows on ARM (needs llvm-mingw)
 # Version comes from ../VERSION.
+#   ./release.sh           build, stage and package (the usual local release)
+#   ./release.sh stage     build and stage the binaries only (build/stage, build/stage-arm64)
+#   ./release.sh package   make the installer and zips from the staged binaries
+# CI runs stage, has the staged binaries code-signed, then runs package (.github/workflows/release-windows.yml).
 set -euo pipefail
 cd "$(dirname "$0")"
 source ../scripts/version.sh
 VER=$PR_VERSION
+MODE=${1:-all}
+case $MODE in
+  all|stage|package) ;;
+  *) echo "usage: $0 [stage|package]" >&2; exit 1 ;;
+esac
+if [[ $MODE != package ]]; then
 ./build.sh
 rm -rf build/release build/stage
 mkdir -p build/stage build/release
@@ -19,7 +29,6 @@ sed 's/$/\r/' installer/readme.txt >> build/stage/README.txt
 # ARM64 build (llvm-mingw, see toolchain.sh): goes into the installer and its own portable zip. Windows on ARM
 # cannot load an x64 APO into its audio engine, so a release without it would leave ARM PCs silent in APO mode.
 # NO_ARM64=1 builds an x64-only installer that refuses to install on ARM64.
-NSIS_ARM64=()
 rm -rf build/stage-arm64
 if [[ -z "${NO_ARM64:-}" ]]; then
   ( ARCH=arm64; source ./toolchain.sh ) >/dev/null 2>&1 || { echo "llvm-mingw not found (set LLVM_MINGW, or NO_ARM64=1)" >&2; exit 1; }
@@ -28,8 +37,15 @@ if [[ -z "${NO_ARM64:-}" ]]; then
     mkdir -p build/stage-arm64
     cp $DIST/PluginRack.exe $DIST/vst3scan.exe $DIST/PluginRackAPO.dll $DIST/PluginRackAPOSetup.exe build/stage/README.txt build/stage-arm64/
     $STRIP build/stage-arm64/*.exe build/stage-arm64/*.dll )
-  NSIS_ARM64=(-DHAVE_ARM64)
 fi
+fi # stage
+
+[[ $MODE == stage ]] && { echo "Staged: windows/build/stage* ($VER build $PR_BUILD)"; exit 0; }
+[[ -f build/stage/PluginRack.exe ]] || { echo "nothing staged: run $0 stage first" >&2; exit 1; }
+rm -rf build/release
+mkdir -p build/release
+NSIS_ARM64=()
+[[ -f build/stage-arm64/PluginRack.exe ]] && NSIS_ARM64=(-DHAVE_ARM64)
 # makensis crashes (std::bad_alloc) when no locale is set.
 ( cd installer && LC_ALL=en_US.UTF-8 makensis -V2 -DVERSION=$VER -DBUILD=$PR_BUILD $NSIS_ARM64 PluginRack.nsi )
 ( cd build/stage && zip -q -X "../release/$PR_PACKAGE_NAME-$VER-windows.zip" PluginRack.exe vst3scan.exe PluginRackAPO.dll PluginRackAPOSetup.exe README.txt )

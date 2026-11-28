@@ -1345,8 +1345,9 @@ LRESULT CALLBACK MainProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                             }
                             std::wstring target = gDevices[di].id;
                             if (!gApoDevice.empty() && _wcsicmp(target.c_str(), gApoDevice.c_str()) == 0 && !gApoDllMismatch) return 0;
-                            std::wstring q = L"\"" + gDevices[di].name + L"\"에 dk PLUG-IN-RACK을 적용할까요?\n\n관리자 권한 확인 창이 뜨고, "
-                                             L"적용하는 동안 Windows 소리가 잠깐 끊겨요." +
+                            std::wstring q = L"\"" + gDevices[di].name + L"\"에 dk PLUG-IN-RACK을 적용할까요?\n\n이 장치의 Windows 오디오 효과 설정이 바뀌어서 "
+                                             L"이 장치로 나가는 모든 소리가 플러그인 체인을 거쳐요. 앱을 제거하면 원래 설정으로 돌아가요.\n\n"
+                                             L"관리자 권한 확인 창이 뜨고, 적용하는 동안 Windows 소리가 잠깐 끊겨요." +
                                              (gApoDevice.empty() ? L"" : L"\n지금 적용된 장치는 원래 설정으로 돌아가요.");
                             if (MessageBoxW(hwnd, q.c_str(), productName, MB_OKCANCEL | MB_ICONQUESTION) == IDOK) installApo(target);
                             else fillCombos();

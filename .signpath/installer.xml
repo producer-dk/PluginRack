@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SignPath artifact configuration "installer" (pass 2 of .github/workflows/release-windows.yml).
+     Paste it into SignPath: Project > Artifact configurations > installer. The artifact is the zip that
+     upload-artifact makes from windows/build/release/*-windows-setup.exe (the NSIS installer). -->
+<artifact-configuration xmlns="http://signpath.io/artifact-configuration/v1">
+  <parameters>
+    <parameter name="version" required="true" />
+  </parameters>
+  <zip-file>
+    <pe-file path="dk-plug-in-rack-${version}-windows-setup.exe" product-name="dk PLUG-IN-RACK" product-version="${version}">
+      <authenticode-sign />
+    </pe-file>
+  </zip-file>
+</artifact-configuration>

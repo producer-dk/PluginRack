@@ -4,27 +4,6 @@
 1 ICON "app.ico"
 CREATEPROCESS_MANIFEST_RESOURCE_ID RT_MANIFEST "app.manifest"
 
-VS_VERSION_INFO VERSIONINFO
-FILEVERSION PR_V1,PR_V2,PR_V3,PR_BUILD
-PRODUCTVERSION PR_V1,PR_V2,PR_V3,PR_BUILD
-FILEOS VOS_NT_WINDOWS32
-FILETYPE VFT_APP
-BEGIN
-  BLOCK "StringFileInfo"
-  BEGIN
-    BLOCK "041204B0"
-    BEGIN
-      VALUE "CompanyName", "Producer dk"
-      VALUE "FileDescription", "dk PLUG-IN-RACK"
-      VALUE "FileVersion", PR_VERSION_STR
-      VALUE "ProductName", "dk PLUG-IN-RACK"
-      VALUE "ProductVersion", PR_VERSION_STR
-      VALUE "LegalCopyright", "(c) dk"
-      VALUE "OriginalFilename", "PluginRack.exe"
-    END
-  END
-  BLOCK "VarFileInfo"
-  BEGIN
-    VALUE "Translation", 0x0412, 1200
-  END
-END
+#define PR_DESC "dk PLUG-IN-RACK"
+#define PR_ORIGNAME "PluginRack.exe"
+#include "version.rc"

@@ -1,3 +1,7 @@
 #include <winuser.h>
 1 RT_MANIFEST "apotool.manifest"
 1 ICON "../res/app.ico"
+
+#define PR_DESC "dk PLUG-IN-RACK APO setup"
+#define PR_ORIGNAME "PluginRackAPOSetup.exe"
+#include "version.rc"

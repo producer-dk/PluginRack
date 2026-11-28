@@ -1,0 +1,5 @@
+#include <windows.h>
+
+#define PR_DESC "dk PLUG-IN-RACK VST3 scanner"
+#define PR_ORIGNAME "vst3scan.exe"
+#include "version.rc"
