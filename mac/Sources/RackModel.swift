@@ -500,6 +500,14 @@ final class RackModel: ObservableObject {
         if let w = windows[slot.id] { w.makeKeyAndOrderFront(nil); return }
         if slot.vst != nil { openVST3Editor(slot); return }
         guard let au = slot.au, let avUnit = slot.avUnit else { return }
+        // AUv2 plugins: create the view from the plugin's Cocoa UI factory. AUAudioUnit.requestViewController hands
+        // out a view only once per instance for v2 plugins, so a reopened editor came back as the generic view.
+        if let view = auCocoaView(avUnit.audioUnit) {
+            let c = NSViewController()
+            c.view = view
+            presentAUEditor(slot, controller: c)
+            return
+        }
         au.requestViewController { [weak self] vc in
             DispatchQueue.main.async {
                 guard let self else { return }
@@ -513,21 +521,55 @@ final class RackModel: ObservableObject {
                     c.view = generic
                     controller = c
                 }
-                var size = controller.preferredContentSize
-                if size.width < 10 || size.height < 10 { size = controller.view.frame.size }
-                if size.width < 10 || size.height < 10 { size = NSSize(width: 600, height: 400) }
-                let w = self.makeWindow(for: slot, size: size, resizable: true)
-                w.contentViewController = controller
-                w.setContentSize(size)
-                w.center()
-                w.makeKeyAndOrderFront(nil)
-                if self.debug {
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 1) { // let the plugin build its view tree
-                        pr_install_draw_counter(Unmanaged.passUnretained(controller.view).toOpaque())
-                    }
-                }
+                self.presentAUEditor(slot, controller: controller)
             }
         }
+    }
+
+    private func presentAUEditor(_ slot: PluginSlot, controller: NSViewController) {
+        if let w = windows[slot.id] { w.makeKeyAndOrderFront(nil); return }
+        var size = controller.preferredContentSize
+        if size.width < 10 || size.height < 10 { size = controller.view.frame.size }
+        if size.width < 10 || size.height < 10 { size = NSSize(width: 600, height: 400) }
+        let w = makeWindow(for: slot, size: size, resizable: true)
+        w.contentViewController = controller
+        w.setContentSize(size)
+        w.center()
+        w.makeKeyAndOrderFront(nil)
+        if debug {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1) { // let the plugin build its view tree
+                pr_install_draw_counter(Unmanaged.passUnretained(controller.view).toOpaque())
+            }
+        }
+    }
+
+    /// The editor view of an AUv2 plugin, made by its Cocoa UI factory (kAudioUnitProperty_CocoaUI). nil for
+    /// plugins without one (AUv3 extensions, or AUv2 with only a generic interface).
+    private func auCocoaView(_ unit: AudioUnit) -> NSView? {
+        var size: UInt32 = 0
+        var writable: DarwinBoolean = false
+        guard AudioUnitGetPropertyInfo(unit, kAudioUnitProperty_CocoaUI, kAudioUnitScope_Global, 0, &size, &writable) == noErr,
+              size >= UInt32(MemoryLayout<AudioUnitCocoaViewInfo>.size) else { return nil }
+        let raw = UnsafeMutableRawPointer.allocate(byteCount: Int(size), alignment: 16)
+        defer { raw.deallocate() }
+        guard AudioUnitGetProperty(unit, kAudioUnitProperty_CocoaUI, kAudioUnitScope_Global, 0, raw, &size) == noErr else { return nil }
+        let info = raw.assumingMemoryBound(to: AudioUnitCocoaViewInfo.self).pointee
+        let url = info.mCocoaAUViewBundleLocation.takeRetainedValue() as URL
+        let className = info.mCocoaAUViewClass.takeRetainedValue() as String
+        // further class names (rare) are owned by us too
+        let extra = (Int(size) - MemoryLayout<AudioUnitCocoaViewInfo>.size) / MemoryLayout<Unmanaged<CFString>>.size
+        if extra > 0 {
+            let names = (raw + MemoryLayout<AudioUnitCocoaViewInfo>.size).assumingMemoryBound(to: Unmanaged<CFString>.self)
+            for i in 0..<extra { names[i].release() }
+        }
+        guard let bundle = Bundle(url: url), bundle.load(),
+              let factoryClass = bundle.classNamed(className) as? NSObject.Type else { return nil }
+        let factory = factoryClass.init()
+        let sel = NSSelectorFromString("uiViewForAudioUnit:withSize:")
+        guard factory.responds(to: sel) else { return nil }
+        typealias Make = @convention(c) (AnyObject, Selector, AudioUnit, NSSize) -> Unmanaged<NSView>?
+        let make = unsafeBitCast(factory.method(for: sel), to: Make.self)
+        return make(factory, sel, unit, NSSize(width: 800, height: 600))?.takeUnretainedValue()
     }
 
     private func makeWindow(for slot: PluginSlot, size: NSSize, resizable: Bool) -> NSWindow {
