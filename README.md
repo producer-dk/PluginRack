@@ -3,6 +3,8 @@
 컴퓨터에서 재생되는 **모든 소리**를 실제 **AU / VST3 플러그인** 체인으로 처리해서 원하는 출력 장치로 내보내는 앱이에요.
 macOS와 Windows를 지원해요.
 
+**[다운로드](https://github.com/producer-dk/PluginRack/releases/latest) · [사용 안내](docs/guide-ko.md)** — 설치, 처음 설정, 문제 해결
+
 ```
 시스템 오디오 ──▶ 플러그인 1 ──▶ 플러그인 2 ──▶ … ──▶ 출력 장치
 ```
