@@ -1,0 +1,112 @@
+# PluginRack
+
+컴퓨터에서 재생되는 **모든 소리**를 실제 **AU / VST3 플러그인** 체인으로 처리해서 원하는 출력 장치로 내보내는 앱이에요.
+macOS와 Windows를 지원해요.
+
+```
+시스템 오디오 ──▶ 플러그인 1 ──▶ 플러그인 2 ──▶ … ──▶ 출력 장치
+```
+
+| | macOS | Windows |
+|---|---|---|
+| 시스템 소리 받기 | Core Audio process tap (추가 설치 없음) | 가상 오디오 장치 (VB-CABLE 등) |
+| 플러그인 | AU, VST3 | VST3 |
+| 요구 사항 | macOS 14.4+, Apple Silicon | Windows 10/11 64비트 |
+| 배포 파일 | `.dmg`, `.zip` | 설치 파일 `.exe`, 포터블 `.zip` |
+
+공통 기능: BYPASS(Space), 플러그인별 켜기/끄기, 드래그로 순서 변경, 플러그인 편집 창, 체인과 플러그인 상태 자동 저장,
+시스템 출력 장치와 앱 출력 장치 양방향 동기화.
+
+## 폴더 구조
+
+```
+VERSION                  버전 (두 플랫폼 공통, 유일한 기준)
+CHANGELOG.md             버전별 변경 기록
+build.sh                 빌드: ./build.sh [mac|windows|all]
+release.sh               배포 파일: ./release.sh [mac|windows|all] → dist/<버전>/
+scripts/
+  version.sh             VERSION 읽기 (각 빌드 스크립트가 사용)
+  bump-version.sh        버전 올리기
+  make-icons.sh          아이콘 다시 만들기 (icns, ico)
+shared/
+  vst3host/              VST3 호스팅 C API (macOS·Windows 공용, Steinberg SDK 사용)
+  resources/             원본 아이콘 (icon-1024.png)
+  tools/MakeIcon/        dk 아이콘 생성기
+mac/                     macOS 앱 (SwiftUI, Core Audio, AVAudioEngine)
+  Sources/  Tests/  Tools/  Resources/  Info.plist
+  build.sh  build_vst3.sh  release.sh
+windows/                 Windows 앱 (Win32, WASAPI) — macOS에서 mingw-w64로 크로스 컴파일
+  src/  res/  installer/  testplugin/
+  build.sh  release.sh
+third_party/vst3sdk/     Steinberg VST3 SDK 3.8.1 (git 서브모듈: base, pluginterfaces, public.sdk)
+```
+
+## 개발 환경 (macOS)
+
+```bash
+xcode-select --install          # 또는 Xcode
+brew install mingw-w64 makensis # Windows 빌드용
+git clone --recursive <이 저장소 주소>
+```
+
+이미 클론했다면 서브모듈을 받아요.
+
+```bash
+git submodule update --init --recursive
+```
+
+## 빌드
+
+```bash
+./build.sh            # 둘 다
+./build.sh mac        # mac/build/PluginRack.app
+./build.sh windows    # windows/build/dist/PluginRack.exe
+```
+
+Mac 오프라인 플러그인 테스트:
+
+```bash
+mac/build/chaintest                       # Apple AU 처리 테스트
+mac/build/chaintest vst3 <번들.vst3> <cid>  # VST3 처리·상태 저장 테스트
+```
+
+Windows 테스트용 플러그인(PR Test Gain)은 `windows/testplugin/build.sh`로 만들어요.
+`PluginRack.exe` 옆의 `VST3` 폴더에 넣으면 스캔돼요. 같은 폴더에 `debug.flag` 파일을 두면 상세 로그(`PluginRack.log`)가 남아요.
+
+## 배포 (버전업 절차)
+
+1. 버전 올리기 → `CHANGELOG.md` 채우기
+
+   ```bash
+   ./scripts/bump-version.sh minor     # 1.0.0 → 1.1.0  (patch / major / 1.2.3 도 가능)
+   ```
+
+2. 배포 파일 만들기 (`dist/<버전>/`에 모이고 `SHA256SUMS.txt`도 생겨요)
+
+   ```bash
+   ./release.sh
+   ```
+
+   - macOS 정식 서명·공증(Apple Developer 계정 필요):
+     `DEVELOPER_ID="Developer ID Application: 이름 (TEAMID)" NOTARY_PROFILE=프로필 ./release.sh mac`
+   - 서명이 없으면 macOS는 처음 열 때 우클릭 → 열기, Windows는 SmartScreen에서 "추가 정보 → 실행"이 필요해요.
+
+3. 커밋하고 태그 붙이기
+
+   ```bash
+   git commit -am "Release 1.1.0"
+   git tag v1.1.0
+   git push --follow-tags
+   ```
+
+4. GitHub Releases에 `dist/<버전>/` 파일을 올려요(`gh release create v1.1.0 dist/1.1.0/*`).
+
+앱 버전은 빌드할 때 `VERSION`에서 자동으로 들어가요(macOS `Info.plist`, Windows 파일 속성·설치 프로그램).
+빌드 번호는 git 커밋 수예요.
+
+GitHub Actions(`.github/workflows/build.yml`)가 push와 PR마다 두 플랫폼 빌드를 확인해요.
+
+## 라이선스
+
+- VST3 SDK: Steinberg, MIT 라이선스 (`third_party/vst3sdk`)
+- VST는 Steinberg Media Technologies GmbH의 상표예요.

@@ -1,0 +1,39 @@
+#!/bin/zsh
+# Builds mac/build/PluginRack.app (Apple Silicon, ad-hoc signed) with AU + VST3 hosting.
+set -euo pipefail
+cd "$(dirname "$0")"
+source ../scripts/version.sh
+
+./build_vst3.sh
+
+APP=build/PluginRack.app
+rm -rf build/PluginRack.app
+mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
+
+BRIDGE=../shared/vst3host/vst3host.h
+LINK=(build/obj/libvst3host.a -lc++ -framework Cocoa -framework CoreFoundation)
+
+swiftc -O -parse-as-library -swift-version 5 \
+  -target arm64-apple-macos14.4 \
+  -import-objc-header $BRIDGE \
+  -framework AVFoundation -framework AudioToolbox -framework CoreAudio \
+  -framework CoreAudioKit -framework SwiftUI -framework AppKit \
+  Sources/*.swift -Xlinker build/obj/libvst3host.a -lc++ -framework Cocoa \
+  -o "$APP/Contents/MacOS/PluginRack"
+
+clang -O2 -arch arm64 -mmacosx-version-min=14.4 -I../shared/vst3host Tools/vst3scan.c $LINK -o "$APP/Contents/MacOS/vst3scan"
+
+# Offline plugin test harness (not part of the app).
+swiftc -O -swift-version 5 -target arm64-apple-macos14.4 \
+  -import-objc-header $BRIDGE \
+  Sources/SystemAudioEngine.swift Sources/CoreAudioUtil.swift Tests/main.swift \
+  -Xlinker build/obj/libvst3host.a -lc++ -framework Cocoa -o build/chaintest
+
+cp Info.plist "$APP/Contents/Info.plist"
+/usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $PR_VERSION" -c "Set :CFBundleVersion $PR_BUILD" "$APP/Contents/Info.plist"
+cp Resources/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
+codesign --force --sign - "$APP/Contents/MacOS/vst3scan"
+# Ad-hoc signatures change every build; pinning the designated requirement to the bundle ID keeps
+# macOS privacy permissions (system audio recording) attached to the app across rebuilds.
+codesign --force --sign - -r='designated => identifier "local.pluginrack.app"' "$APP"
+echo "Built $APP ($PR_VERSION build $PR_BUILD)"

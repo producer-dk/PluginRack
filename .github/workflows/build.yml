@@ -1,0 +1,30 @@
+# Builds the macOS app and the Windows exe (cross-compiled) on every push and pull request.
+# Release packages (DMG with Finder layout, signed builds, installer) are made locally with ./release.sh.
+name: build
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          fetch-depth: 0
+      - name: Install toolchains
+        run: brew install mingw-w64 makensis
+      - name: Build macOS
+        run: ./build.sh mac
+      - name: Build Windows
+        run: ./windows/release.sh
+      - name: Package macOS app
+        run: cd mac/build && ditto -c -k --keepParent PluginRack.app PluginRack-mac.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PluginRack-${{ github.sha }}
+          path: |
+            mac/build/PluginRack-mac.zip
+            windows/build/release/*

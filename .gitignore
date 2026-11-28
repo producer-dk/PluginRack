@@ -1,0 +1,12 @@
+# Build output
+/mac/build/
+/windows/build/
+/dist/
+# macOS / editors
+.DS_Store
+*.swp
+.vscode/
+.idea/
+# Debug/test leftovers
+*.log
+debug.flag
