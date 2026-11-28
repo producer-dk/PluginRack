@@ -55,13 +55,13 @@ FunctionEnd
 
 Function .onInit
   ${IfNot} ${RunningX64}
-    MessageBox MB_ICONSTOP "${APP} needs 64-bit Windows 10 or 11."
+    MessageBox MB_ICONSTOP "${APP} needs 64-bit Windows 10 or 11." /SD IDOK
     Abort
   ${EndIf}
 !ifndef HAVE_ARM64
   ; the Windows audio engine on ARM cannot load the x64 APO: the output device would go silent
   ${If} ${IsNativeARM64}
-    MessageBox MB_ICONSTOP "This installer has no ARM64 build of ${APP}. Download the ARM64 version (windows-arm64.zip)."
+    MessageBox MB_ICONSTOP "This installer has no ARM64 build of ${APP}. Download the ARM64 version (windows-arm64.zip)." /SD IDOK
     Abort
   ${EndIf}
 !endif

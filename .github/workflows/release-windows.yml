@@ -121,3 +121,18 @@ jobs:
             gh release create "$GITHUB_REF_NAME" "${files[@]}" --title "dk PLUG-IN-RACK ${{ steps.ver.outputs.version }}" \
               --notes "변경 사항은 [CHANGELOG.md](https://github.com/${{ github.repository }}/blob/main/CHANGELOG.md)에 있어요. Windows 파일의 코드 서명: [Code signing policy](https://github.com/${{ github.repository }}#code-signing-policy)"
           fi
+
+  # Opens a pull request at microsoft/winget-pkgs for the new version (docs/winget.md).
+  # Off until the repository variable WINGET_SUBMIT is "true": the first version has to be submitted by hand,
+  # and it needs the secret WINGET_TOKEN (classic token with public_repo) and a fork of microsoft/winget-pkgs.
+  winget:
+    needs: windows
+    if: github.ref_type == 'tag' && vars.WINGET_SUBMIT == 'true'
+    runs-on: windows-latest
+    steps:
+      - uses: vedantmgoyal9/winget-releaser@v2
+        with:
+          identifier: ProducerDK.PluginRack
+          release-tag: ${{ github.ref_name }}
+          installers-regex: '-windows-setup\.exe$'
+          token: ${{ secrets.WINGET_TOKEN }}
