@@ -266,7 +266,7 @@ final class SystemAudioEngine {
         // 1. Global stereo tap of every process except this app; the original audio is muted while we read it.
         let me = try CA.ownProcessObject()
         let desc = CATapDescription(stereoGlobalTapButExcludeProcesses: [me])
-        desc.name = "PluginRack Tap"
+        desc.name = "\(rackProductName) Tap"
         desc.isPrivate = true
         desc.muteBehavior = .mutedWhenTapped
         try check(AudioHardwareCreateProcessTap(desc, &tapID), "AudioHardwareCreateProcessTap")
@@ -275,7 +275,7 @@ final class SystemAudioEngine {
         // 2. Private aggregate device: output device (clock master) + the tap as input.
         let aggUID = "com.pluginrack.aggregate." + UUID().uuidString
         let dict: [String: Any] = [
-            kAudioAggregateDeviceNameKey: "PluginRack",
+            kAudioAggregateDeviceNameKey: rackProductName,
             kAudioAggregateDeviceUIDKey: aggUID,
             kAudioAggregateDeviceMainSubDeviceKey: outputUID,
             kAudioAggregateDeviceIsPrivateKey: true,

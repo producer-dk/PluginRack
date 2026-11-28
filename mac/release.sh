@@ -1,5 +1,5 @@
 #!/bin/zsh
-# Builds a distributable mac/build/release/PluginRack-<version>-mac.dmg (+ .zip). Version: ../VERSION
+# Builds a distributable mac/build/release/dk-plug-in-rack-<version>-mac.dmg (+ .zip). Version: ../VERSION
 #
 #   ./release.sh                       ad-hoc signed (works on any Mac after "Open" from the right-click menu)
 #   DEVELOPER_ID="Developer ID Application: Name (TEAMID)" NOTARY_PROFILE=prof ./release.sh
@@ -10,11 +10,11 @@ cd "$(dirname "$0")"
 
 source ../scripts/version.sh
 ./build.sh
-APP=build/PluginRack.app
+APP="build/$PR_PRODUCT_NAME.app"
 VER=$PR_VERSION
 OUT=build/release
 STAGE=build/release/stage
-DMG=$OUT/PluginRack-$VER-mac.dmg
+DMG="$OUT/$PR_PACKAGE_NAME-$VER-mac.dmg"
 rm -rf build/release; mkdir -p "$STAGE"
 
 ENT=Resources/PluginRack.entitlements
@@ -28,9 +28,10 @@ fi
 codesign --verify --deep --strict "$APP"
 
 # --- Styled DMG: background with install text, fixed icon layout, volume icon ---
-VOL="PluginRack $VER"
+VOL="$PR_PRODUCT_NAME $VER"
 RW=$OUT/rw.dmg
-ditto "$APP" "$STAGE/PluginRack.app"
+ditto "$APP" "$STAGE/$PR_PRODUCT_NAME.app"
+cp "Resources/Producer dk YouTube.webloc" "$STAGE/"
 ln -s /Applications "$STAGE/Applications"
 mkdir "$STAGE/.background"
 cp Resources/dmg-background.tiff "$STAGE/.background/background.tiff"
@@ -56,8 +57,9 @@ tell application "Finder"
     set icon size of opts to 112
     set text size of opts to 13
     set background picture of opts to file ".background:background.tiff"
-    set position of item "PluginRack.app" of container window to {160, 170}
+    set position of item "$PR_PRODUCT_NAME.app" of container window to {160, 170}
     set position of item "Applications" of container window to {480, 170}
+    set position of item "Producer dk YouTube.webloc" of container window to {320, 270}
     update without registering applications
     delay 1
     close
@@ -84,6 +86,6 @@ if [[ -n "${DEVELOPER_ID:-}" ]]; then
     xcrun stapler staple "$DMG"
   fi
 fi
-( cd "$OUT" && ditto -c -k --keepParent "../PluginRack.app" "PluginRack-$VER-mac.zip" )
-shasum -a 256 "$DMG" "$OUT/PluginRack-$VER-mac.zip"
+( cd "$OUT" && ditto -c -k --keepParent "../$PR_PRODUCT_NAME.app" "$PR_PACKAGE_NAME-$VER-mac.zip" )
+shasum -a 256 "$DMG" "$OUT/$PR_PACKAGE_NAME-$VER-mac.zip"
 echo "Release: $DMG"

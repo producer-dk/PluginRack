@@ -116,7 +116,7 @@ final class RackModel: ObservableObject {
         if noTick && tickCount > 60 * 12 {
             // Test: after setup, stop all host UI work and hide the main window; log stats from a cheap 5 s timer.
             meterTimer?.invalidate()
-            NSApp.windows.first { $0.title == "PluginRack" }?.orderOut(nil)
+            NSApp.windows.first { $0.title == rackProductName }?.orderOut(nil)
             Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in
                 MainActor.assumeIsolated { self?.debugStatsNow() }
             }

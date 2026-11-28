@@ -21,10 +21,10 @@ jobs:
       - name: Build Windows
         run: ./windows/release.sh
       - name: Package macOS app
-        run: cd mac/build && ditto -c -k --keepParent PluginRack.app PluginRack-mac.zip
+        run: cd mac/build && ditto -c -k --keepParent "dk PLUG-IN-RACK.app" dk-plug-in-rack-mac.zip
       - uses: actions/upload-artifact@v4
         with:
-          name: PluginRack-${{ github.sha }}
+          name: dk-plug-in-rack-${{ github.sha }}
           path: |
-            mac/build/PluginRack-mac.zip
+            mac/build/dk-plug-in-rack-mac.zip
             windows/build/release/*

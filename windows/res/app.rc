@@ -14,10 +14,10 @@ BEGIN
   BEGIN
     BLOCK "041204B0"
     BEGIN
-      VALUE "CompanyName", "dk"
-      VALUE "FileDescription", "PluginRack"
+      VALUE "CompanyName", "Producer dk"
+      VALUE "FileDescription", "dk PLUG-IN-RACK"
       VALUE "FileVersion", PR_VERSION_STR
-      VALUE "ProductName", "PluginRack"
+      VALUE "ProductName", "dk PLUG-IN-RACK"
       VALUE "ProductVersion", PR_VERSION_STR
       VALUE "LegalCopyright", "(c) dk"
       VALUE "OriginalFilename", "PluginRack.exe"

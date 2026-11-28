@@ -1,4 +1,6 @@
-PluginRack for Windows
+dk PLUG-IN-RACK for Windows
+제작 · Producer dk
+YouTube · https://www.youtube.com/@Producerdk
 ======================
 
 Windows에서 재생되는 모든 소리를 VST3 플러그인 체인으로 처리해서 출력 장치(스피커, 헤드폰 등)로 내보내요.
@@ -9,17 +11,17 @@ Windows에서 재생되는 모든 소리를 VST3 플러그인 체인으로 처�
 추가 설치가 필요 없어요. Windows 오디오 엔진 안에서 고른 출력 장치의 소리를 바로 처리해요.
 - "적용 장치"에서 장치를 고르면 관리자 권한 확인 후 그 장치에 적용돼요(한 번에 한 장치).
   적용하는 동안 Windows 소리가 잠깐 끊겨요. 다른 장치를 고르면 이전 장치는 원래 설정으로 돌아가요.
-- PluginRack을 꺼도 마지막 체인으로 계속 처리해요. 처리를 멈추려면 BYPASS를 켜거나 플러그인을 빼세요.
+- dk PLUG-IN-RACK을 꺼도 마지막 체인으로 계속 처리해요. 처리를 멈추려면 BYPASS를 켜거나 플러그인을 빼세요.
 - 플러그인은 Windows 오디오 서비스 계정으로 실행돼요. 그래서 C:\Program Files\Common Files\VST3 에
   설치된 플러그인만 쓸 수 있고, 사용자 폴더에 라이선스를 저장하는 일부 상용 플러그인은 인증을 찾지 못할 수 있어요.
-- PluginRack을 제거하면 장치 설정이 원래대로 돌아가요.
+- dk PLUG-IN-RACK을 제거하면 장치 설정이 원래대로 돌아가요.
 
 2. 가상 오디오 장치 경유 (VB-CABLE)
 ------------------------------------
 APO가 동작하지 않는 장치용이에요. VB-CABLE(무료)이 필요해요: https://vb-audio.com/Cable/
 - 실행하면 가상 장치를 "시스템 소리 장치"로 쓰고 Windows 기본 출력을 그 장치로 바꿔요.
   소리는 "출력 장치"에서 고른 곳으로 나가요. 자동 전환이 안 되면 화면 안내대로 직접 고르세요.
-- PluginRack을 끄면 Windows 기본 출력이 원래 장치로 돌아가요.
+- dk PLUG-IN-RACK을 끄면 Windows 기본 출력이 원래 장치로 돌아가요.
 
 사용법
 ------

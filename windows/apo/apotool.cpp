@@ -226,11 +226,11 @@ static bool registerCom() {
   setString(k, L"", dllPath());
   setString(k, L"ThreadingModel", L"Both");
   RegCloseKey(k);
-  if (!RegCreateKeyExW(HKEY_LOCAL_MACHINE, clsidKey.c_str(), 0, nullptr, 0, KEY_WRITE, nullptr, &k, nullptr)) { setString(k, L"", L"PluginRack APO"); RegCloseKey(k); }
+  if (!RegCreateKeyExW(HKEY_LOCAL_MACHINE, clsidKey.c_str(), 0, nullptr, 0, KEY_WRITE, nullptr, &k, nullptr)) { setString(k, L"", L"dk PLUG-IN-RACK APO"); RegCloseKey(k); }
   std::wstring apoKey = std::wstring(L"SOFTWARE\\Classes\\AudioEngine\\AudioProcessingObjects\\") + PR_APO_CLSID_STR;
   if (RegCreateKeyExW(HKEY_LOCAL_MACHINE, apoKey.c_str(), 0, nullptr, 0, KEY_WRITE, nullptr, &k, nullptr)) return false;
-  setString(k, L"FriendlyName", L"PluginRack");
-  setString(k, L"Copyright", L"Copyright (c) 2026 producer-dk");
+  setString(k, L"FriendlyName", L"dk PLUG-IN-RACK");
+  setString(k, L"Copyright", L"Copyright (c) 2026 Producer dk");
   setDword(k, L"MajorVersion", 1);
   setDword(k, L"MinorVersion", 0);
   setDword(k, L"Flags", APO_FLAG_INPLACE | APO_FLAG_DEFAULT);
@@ -515,9 +515,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, LPWSTR, int) {
   }
   LocalFree(argv);
   if (!choice) choice = MessageBoxW(nullptr,
-      L"PluginRack APO (시험판)\n\n"
+      L"dk PLUG-IN-RACK APO\n\n"
       L"[예] 기본 출력 장치에 설치\n[아니요] 제거 (원래 설정 복원)\n[취소] 동작 확인만",
-      L"PluginRack APO", MB_YESNOCANCEL | MB_ICONQUESTION);
+      L"dk PLUG-IN-RACK APO", MB_YESNOCANCEL | MB_ICONQUESTION);
   const wchar_t *what = L"확인";
   bool ok = true;
   if (choice == IDYES) { what = L"설치"; ok = install(endpointId); if (ok && !quiet) { Sleep(1500); check(); } }
@@ -525,7 +525,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, LPWSTR, int) {
   else check();
   writeLogFile(what);
   std::wstring msg = std::wstring(what) + (ok ? L" 완료\n\n" : L" 실패\n\n") + gLog;
-  if (!quiet || !ok) MessageBoxW(nullptr, msg.c_str(), L"PluginRack APO", MB_OK | (ok ? MB_ICONINFORMATION : MB_ICONERROR));
+  if (!quiet || !ok) MessageBoxW(nullptr, msg.c_str(), L"dk PLUG-IN-RACK APO", MB_OK | (ok ? MB_ICONINFORMATION : MB_ICONERROR));
   CoUninitialize();
   return ok ? 0 : 1;
 }

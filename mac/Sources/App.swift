@@ -2,15 +2,35 @@ import SwiftUI
 
 @main
 struct PluginRackApp: App {
+    @State private var showAbout = false
     @NSApplicationDelegateAdaptor(AppDelegate.self) var delegate
     @StateObject private var model = RackModel()
 
     var body: some Scene {
-        WindowGroup("PluginRack") {
+        WindowGroup(rackProductName) {
             ContentView()
                 .environmentObject(model)
                 .frame(minWidth: 560, minHeight: 420)
                 .onAppear { delegate.model = model }
+                .sheet(isPresented: $showAbout) {
+                    VStack(spacing: 10) {
+                        Text(rackProductName).font(.title2.weight(.semibold))
+                        if let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String {
+                            Text("버전 \(version)").foregroundStyle(.secondary)
+                        }
+                        Text("제작 · Producer dk")
+                        Text("오디오 리뷰와 음악 제작 이야기").foregroundStyle(.secondary)
+                        Link("Producer dk YouTube", destination: URL(string: "https://www.youtube.com/@Producerdk")!)
+                        Button("닫기") { showAbout = false }.keyboardShortcut(.cancelAction)
+                    }
+                    .padding(28)
+                    .frame(width: 360)
+                }
+        }
+        .commands {
+            CommandGroup(replacing: .appInfo) {
+                Button("\(rackProductName) 정보") { showAbout = true }
+            }
         }
     }
 }

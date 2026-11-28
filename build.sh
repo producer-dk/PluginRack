@@ -1,6 +1,6 @@
 #!/bin/zsh
-# Builds PluginRack.   ./build.sh [mac|windows|all]   (default: all)
-#   mac      -> mac/build/PluginRack.app
+# Builds dk PLUG-IN-RACK.   ./build.sh [mac|windows|all]   (default: all)
+#   mac      -> "mac/build/dk PLUG-IN-RACK.app"
 #   windows  -> windows/build/dist/PluginRack.exe   (cross-compiled; needs `brew install mingw-w64`)
 set -euo pipefail
 cd "$(dirname "$0")"

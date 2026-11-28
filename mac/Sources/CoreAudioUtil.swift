@@ -1,6 +1,8 @@
 import CoreAudio
 import Foundation
 
+let rackProductName = Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String ?? "dk PLUG-IN-RACK"
+
 struct CAError: Error, CustomStringConvertible {
     let what: String
     let status: OSStatus

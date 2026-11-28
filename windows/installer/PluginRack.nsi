@@ -1,4 +1,4 @@
-﻿; PluginRack for Windows installer (NSIS 3, Unicode). Built by win/release.sh.
+﻿; dk PLUG-IN-RACK for Windows installer (NSIS 3, Unicode). Built by windows/release.sh.
 Unicode true
 !include "MUI2.nsh"
 !include "x64.nsh"
@@ -9,29 +9,34 @@ Unicode true
 !ifndef BUILD
   !define BUILD 0
 !endif
-!define APP "PluginRack"
-!define UNINST_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\${APP}"
+!define APP "dk PLUG-IN-RACK"
+!define INSTALL_ID "PluginRack"
+!define UNINST_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\${INSTALL_ID}"
 
 Name "${APP}"
-OutFile "..\build\release\PluginRack-${VERSION}-windows-setup.exe"
-InstallDir "$PROGRAMFILES64\${APP}"
-InstallDirRegKey HKLM "Software\${APP}" "InstallDir"
+OutFile "..\build\release\dk-plug-in-rack-${VERSION}-windows-setup.exe"
+InstallDir "$PROGRAMFILES64\${INSTALL_ID}"
+InstallDirRegKey HKLM "Software\${INSTALL_ID}" "InstallDir"
 RequestExecutionLevel admin
 SetCompressor /SOLID lzma
 BrandingText "${APP} ${VERSION}"
 VIProductVersion "${VERSION}.${BUILD}"
 VIAddVersionKey /LANG=1042 "ProductName" "${APP}"
-VIAddVersionKey /LANG=1042 "CompanyName" "dk"
+VIAddVersionKey /LANG=1042 "CompanyName" "Producer dk"
 VIAddVersionKey /LANG=1042 "FileDescription" "${APP} 설치 프로그램"
 VIAddVersionKey /LANG=1042 "FileVersion" "${VERSION}"
-VIAddVersionKey /LANG=1042 "LegalCopyright" "(c) dk"
+VIAddVersionKey /LANG=1042 "LegalCopyright" "(c) Producer dk"
 
 !define MUI_ICON "..\res\app.ico"
 !define MUI_UNICON "..\res\app.ico"
 !define MUI_ABORTWARNING
-!define MUI_WELCOMEPAGE_TEXT "PluginRack은 Windows에서 재생되는 모든 소리를 VST3 플러그인 체인으로 처리해 원하는 출력 장치로 내보내요.$\r$\n$\r$\n시스템 소리를 받으려면 VB-CABLE 같은 가상 오디오 장치가 필요해요. 없다면 설치 후 vb-audio.com/Cable 에서 무료로 받을 수 있어요.$\r$\n$\r$\n[다음]을 눌러 계속하세요."
+!define MUI_WELCOMEPAGE_TEXT "${APP}은 Windows에서 재생되는 모든 소리를 VST3 플러그인 체인으로 처리해 원하는 출력 장치로 내보내요.$\r$\n제작 · Producer dk$\r$\n$\r$\n설치 후 앱에서 적용할 출력 장치를 고르면 추가 설치 없이 바로 동작해요(APO). 그 방식이 안 되는 장치는 VB-CABLE 같은 가상 오디오 장치로 쓸 수 있어요.$\r$\n$\r$\n[다음]을 눌러 계속하세요."
 !define MUI_FINISHPAGE_RUN "$INSTDIR\PluginRack.exe"
-!define MUI_FINISHPAGE_RUN_TEXT "PluginRack 실행"
+!define MUI_FINISHPAGE_RUN_TEXT "${APP} 실행"
+!define MUI_FINISHPAGE_SHOWREADME
+!define MUI_FINISHPAGE_SHOWREADME_TEXT "Producer dk YouTube 열기"
+!define MUI_FINISHPAGE_SHOWREADME_FUNCTION OpenProducerYouTube
+!define MUI_FINISHPAGE_SHOWREADME_NOTCHECKED
 !define MUI_FINISHPAGE_LINK "VB-CABLE 받기 (가상 오디오 장치, 무료)"
 !define MUI_FINISHPAGE_LINK_LOCATION "https://vb-audio.com/Cable/"
 
@@ -43,9 +48,13 @@ VIAddVersionKey /LANG=1042 "LegalCopyright" "(c) dk"
 !insertmacro MUI_UNPAGE_INSTFILES
 !insertmacro MUI_LANGUAGE "Korean"
 
+Function OpenProducerYouTube
+  ExecShell "open" "https://www.youtube.com/@Producerdk"
+FunctionEnd
+
 Function .onInit
   ${IfNot} ${RunningX64}
-    MessageBox MB_ICONSTOP "PluginRack은 64비트 Windows 10/11에서만 실행돼요."
+    MessageBox MB_ICONSTOP "${APP}은 64비트 Windows 10/11에서만 실행돼요."
     Abort
   ${EndIf}
   SetRegView 64
@@ -63,7 +72,7 @@ FunctionEnd
     Sleep 1500
 !macroend
 
-Section "PluginRack" SecMain
+Section "${APP}" SecMain
   SectionIn RO
   !insertmacro CloseRunning
   SetOutPath "$INSTDIR"
@@ -81,12 +90,14 @@ Section "PluginRack" SecMain
   StrCmp $1 1 0 +2
     nsExec::Exec 'net start audiosrv'
   WriteUninstaller "$INSTDIR\Uninstall.exe"
+  Delete "$SMPROGRAMS\${INSTALL_ID}.lnk"
+  Delete "$DESKTOP\${INSTALL_ID}.lnk"
   CreateShortcut "$SMPROGRAMS\${APP}.lnk" "$INSTDIR\PluginRack.exe"
   CreateShortcut "$DESKTOP\${APP}.lnk" "$INSTDIR\PluginRack.exe"
-  WriteRegStr HKLM "Software\${APP}" "InstallDir" "$INSTDIR"
+  WriteRegStr HKLM "Software\${INSTALL_ID}" "InstallDir" "$INSTDIR"
   WriteRegStr HKLM "${UNINST_KEY}" "DisplayName" "${APP}"
   WriteRegStr HKLM "${UNINST_KEY}" "DisplayVersion" "${VERSION}"
-  WriteRegStr HKLM "${UNINST_KEY}" "Publisher" "dk"
+  WriteRegStr HKLM "${UNINST_KEY}" "Publisher" "Producer dk"
   WriteRegStr HKLM "${UNINST_KEY}" "DisplayIcon" "$INSTDIR\PluginRack.exe"
   WriteRegStr HKLM "${UNINST_KEY}" "InstallLocation" "$INSTDIR"
   WriteRegStr HKLM "${UNINST_KEY}" "UninstallString" '"$INSTDIR\Uninstall.exe"'
@@ -110,6 +121,6 @@ Section "Uninstall"
   Delete "$SMPROGRAMS\${APP}.lnk"
   Delete "$DESKTOP\${APP}.lnk"
   DeleteRegKey HKLM "${UNINST_KEY}"
-  DeleteRegKey HKLM "Software\${APP}"
+  DeleteRegKey HKLM "Software\${INSTALL_ID}"
   ; Settings and the saved chain in %APPDATA%\PluginRack are kept for a later reinstall.
 SectionEnd

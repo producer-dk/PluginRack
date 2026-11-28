@@ -1,4 +1,4 @@
-// PluginRack for Windows: system audio -> VST3 chain -> output device. Two ways to get there:
+// dk PLUG-IN-RACK for Windows: system audio -> VST3 chain -> output device. Two ways to get there:
 //   APO mode    the chain runs inside the Windows audio engine as an effect of the output device (apolink.h);
 //               the app holds mirror instances for the editors.
 //   Cable mode  Windows plays into a virtual cable, the app captures it, processes and plays it (audio.h).
@@ -19,6 +19,9 @@
 #include <random>
 
 namespace {
+
+constexpr wchar_t productName[] = L"dk PLUG-IN-RACK";
+constexpr wchar_t producerYouTube[] = L"https://www.youtube.com/@Producerdk";
 
 // ---------------------------------------------------------------- state
 HINSTANCE gInst;
@@ -59,6 +62,7 @@ constexpr UINT WM_DEVICES = WM_APP + 1, WM_SCAN = WM_APP + 2;
 constexpr UINT_PTR TIMER_TICK = 1, TIMER_DEVICES = 2, TIMER_RESTART = 3;
 enum {
     ID_BYPASS = 100, ID_SRC, ID_OUT, ID_GAIN, ID_LIST, ID_ADD, ID_EDIT, ID_TOGGLE, ID_UP, ID_DOWN, ID_REMOVE, ID_BANNER, ID_MODE,
+    ID_ABOUT,
     ID_B_SEARCH = 200, ID_B_LIST, ID_B_ADD, ID_B_RESCAN, ID_B_CLOSE, ID_B_STATUS,
 };
 
@@ -236,7 +240,7 @@ void addPlugin(const PluginInfo &info) {
     auto s = loadSlot(info.path, info.cid, info.name, info.vendor, err);
     if (!s->plug) {
         std::wstring m = L"플러그인을 불러오지 못했어요.\n\n" + widen(info.name) + L"\n" + widen(err);
-        MessageBoxW(gBrowser ? gBrowser : gMain, m.c_str(), L"PluginRack", MB_ICONWARNING);
+        MessageBoxW(gBrowser ? gBrowser : gMain, m.c_str(), productName, MB_ICONWARNING);
         return;
     }
     prepareSlot(*s);
@@ -328,12 +332,12 @@ void openEditor(Slot &s) {
     double w = 0, h = 0;
     int resizable = 0;
     if (vst3_editor_create(s.plug, &w, &h, &resizable, editorResized, &s) != 0) {
-        MessageBoxW(gMain, (widen(s.name) + L"에는 편집 화면이 없어요.").c_str(), L"PluginRack", MB_ICONINFORMATION);
+        MessageBoxW(gMain, (widen(s.name) + L"에는 편집 화면이 없어요.").c_str(), productName, MB_ICONINFORMATION);
         return;
     }
     DWORD style = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX | WS_CLIPCHILDREN;
     if (resizable) style |= WS_THICKFRAME | WS_MAXIMIZEBOX;
-    std::wstring title = widen(s.name) + L" — PluginRack";
+    std::wstring title = widen(s.name) + L" — " + productName;
     HWND hwnd = CreateWindowExW(0, L"PREditor", title.c_str(), style, CW_USEDEFAULT, CW_USEDEFAULT, 400, 300,
                                 gMain, nullptr, gInst, nullptr);
     SetWindowLongPtrW(hwnd, GWLP_USERDATA, (LONG_PTR)&s);
@@ -342,7 +346,7 @@ void openEditor(Slot &s) {
     setClientSize(hwnd, (int)w, (int)h);
     if (vst3_editor_attach(s.plug, hwnd) != 0) {
         closeEditor(s);
-        MessageBoxW(gMain, (widen(s.name) + L" 편집 화면을 열 수 없어요.").c_str(), L"PluginRack", MB_ICONWARNING);
+        MessageBoxW(gMain, (widen(s.name) + L" 편집 화면을 열 수 없어요.").c_str(), productName, MB_ICONWARNING);
         return;
     }
     ShowWindow(hwnd, SW_SHOW);
@@ -462,10 +466,10 @@ void chooseDevices(const std::wstring &systemDefault) {
 
 void updateApoBanner() {
     if (!ApoLink::available())
-        setBanner(L"APO 구성 요소(PluginRackAPO.dll, PluginRackAPOSetup.exe)가 PluginRack.exe 옆에 없어요. PluginRack을 다시 설치하거나 "
+        setBanner(L"APO 구성 요소(PluginRackAPO.dll, PluginRackAPOSetup.exe)가 PluginRack.exe 옆에 없어요. dk PLUG-IN-RACK을 다시 설치하거나 "
                   L"위의 처리 방식을 \"가상 오디오 장치 경유\"로 바꿔 주세요.");
     else if (gApoDevice.empty())
-        setBanner(L"PluginRack이 아직 어떤 출력 장치에도 적용되지 않았어요. 위의 \"적용 장치\"에서 고르거나 이 배너를 누르면 "
+        setBanner(L"dk PLUG-IN-RACK이 아직 어떤 출력 장치에도 적용되지 않았어요. 위의 \"적용 장치\"에서 고르거나 이 배너를 누르면 "
                   L"지금 기본 출력 장치에 적용해요(관리자 권한 필요).");
     else if (!gApo.isOpen())
         setBanner(L"공유 상태 폴더(C:\\ProgramData\\PluginRack)를 열 수 없어요. 적용 장치를 다시 골라 APO를 다시 설치해 주세요.");
@@ -501,7 +505,7 @@ void installApo(const std::wstring &endpointId) {
     UpdateWindow(gMain);
     int code = ApoLink::runSetup(gMain, L"--install \"" + endpointId + L"\" --quiet");
     if (code > 0)
-        MessageBoxW(gMain, (L"\"" + name + L"\"에 적용하지 못했어요. 자세한 내용은 PluginRackAPOSetup.log에 있어요.").c_str(), L"PluginRack", MB_ICONWARNING);
+        MessageBoxW(gMain, (L"\"" + name + L"\"에 적용하지 못했어요. 자세한 내용은 PluginRackAPOSetup.log에 있어요.").c_str(), productName, MB_ICONWARNING);
     gApo.open();
     saveChain();
     fillCombos();
@@ -529,7 +533,7 @@ void startEngine() {
     if (gSrcId.empty()) {
         gEngineError = L"가상 오디오 장치 없음";
         setBanner(L"Windows 소리를 받을 가상 오디오 장치가 없어요. VB-CABLE(무료, vb-audio.com/Cable)을 설치한 뒤 "
-                  L"PluginRack을 다시 열면 자동으로 연결돼요. 이 배너를 누르면 다운로드 페이지가 열려요.");
+                  L"dk PLUG-IN-RACK을 다시 열면 자동으로 연결돼요. 이 배너를 누르면 다운로드 페이지가 열려요.");
     } else if (gOutId.empty()) {
         gEngineError = L"출력 장치 없음";
         setBanner(L"소리를 내보낼 출력 장치(스피커, 헤드폰 등)가 없어요.");
@@ -542,7 +546,7 @@ void startEngine() {
             setBanner(L"오디오를 시작하지 못했어요: " + err);
         } else if (!routed) {
             setBanner(L"Windows 기본 출력을 \"" + deviceNameFor(gSrcId) + L"\"(으)로 자동 전환하지 못했어요. 작업 표시줄의 소리 아이콘에서 "
-                      L"직접 선택하면 Windows 소리가 PluginRack을 거쳐 나가요.");
+                      L"직접 선택하면 Windows 소리가 dk PLUG-IN-RACK을 거쳐 나가요.");
         } else {
             setBanner(L"");
         }
@@ -1151,10 +1155,34 @@ void shutdown() {
     TerminateProcess(GetCurrentProcess(), 0);
 }
 
+HRESULT CALLBACK aboutLinkClicked(HWND dialog, UINT notification, WPARAM, LPARAM, LONG_PTR) {
+    if (notification == TDN_HYPERLINK_CLICKED)
+        ShellExecuteW(dialog, L"open", producerYouTube, nullptr, nullptr, SW_SHOWNORMAL);
+    return S_OK;
+}
+
+void showAbout(HWND owner) {
+    TASKDIALOGCONFIG dialog{};
+    dialog.cbSize = sizeof(dialog);
+    dialog.hwndParent = owner;
+    dialog.dwFlags = TDF_ENABLE_HYPERLINKS | TDF_ALLOW_DIALOG_CANCELLATION;
+    dialog.dwCommonButtons = TDCBF_CLOSE_BUTTON;
+    dialog.pszWindowTitle = L"dk PLUG-IN-RACK 정보";
+    dialog.pszMainInstruction = productName;
+    dialog.pszContent = L"제작 · Producer dk\n오디오 리뷰와 음악 제작 이야기\n<a href=\"youtube\">Producer dk YouTube</a>";
+    dialog.pfCallback = aboutLinkClicked;
+    TaskDialogIndirect(&dialog, nullptr, nullptr, nullptr);
+}
+
 LRESULT CALLBACK MainProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     switch (msg) {
         case WM_CREATE: {
             gMain = hwnd;
+            HMENU menu = CreateMenu();
+            HMENU help = CreatePopupMenu();
+            AppendMenuW(help, MF_STRING, ID_ABOUT, L"dk PLUG-IN-RACK 정보");
+            AppendMenuW(menu, MF_POPUP, (UINT_PTR)help, L"도움말");
+            SetMenu(hwnd, menu);
             gDpi = GetDpiForWindow(hwnd);
             createFonts();
             auto mk = [&](const wchar_t *cls, const wchar_t *text, DWORD style, int id) {
@@ -1254,6 +1282,7 @@ LRESULT CALLBACK MainProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         case WM_COMMAND: {
             int id = LOWORD(wp), code = HIWORD(wp);
             switch (id) {
+                case ID_ABOUT: showAbout(hwnd); return 0;
                 case ID_BYPASS: toggleBypass(); return 0;
                 case ID_ADD: openBrowser(); return 0;
                 case ID_EDIT: { int i = selectedSlot(); if (i >= 0) openEditor(*gSlots[i]); return 0; }
@@ -1301,10 +1330,10 @@ LRESULT CALLBACK MainProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                         if (apoMode()) {
                             std::wstring target = gDevices[di].id;
                             if (!gApoDevice.empty() && _wcsicmp(target.c_str(), gApoDevice.c_str()) == 0) return 0;
-                            std::wstring q = L"\"" + gDevices[di].name + L"\"에 PluginRack을 적용할까요?\n\n관리자 권한 확인 창이 뜨고, "
+                            std::wstring q = L"\"" + gDevices[di].name + L"\"에 dk PLUG-IN-RACK을 적용할까요?\n\n관리자 권한 확인 창이 뜨고, "
                                              L"적용하는 동안 Windows 소리가 잠깐 끊겨요." +
                                              (gApoDevice.empty() ? L"" : L"\n지금 적용된 장치는 원래 설정으로 돌아가요.");
-                            if (MessageBoxW(hwnd, q.c_str(), L"PluginRack", MB_OKCANCEL | MB_ICONQUESTION) == IDOK) installApo(target);
+                            if (MessageBoxW(hwnd, q.c_str(), productName, MB_OKCANCEL | MB_ICONQUESTION) == IDOK) installApo(target);
                             else fillCombos();
                             return 0;
                         }
@@ -1424,7 +1453,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show) {
     if (!gModeSet) gMode = ApoLink::available() ? Mode::Apo : Mode::Cable;
     gEngine.masterGain = std::pow(10.f, gGainDb / 20);
     registerClasses();
-    HWND hwnd = CreateWindowExW(0, L"PluginRackMain", L"PluginRack", WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN, CW_USEDEFAULT, CW_USEDEFAULT,
+    HWND hwnd = CreateWindowExW(0, L"PluginRackMain", productName, WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN, CW_USEDEFAULT, CW_USEDEFAULT,
                                 MulDiv(720, GetDpiForSystem(), 96), MulDiv(620, GetDpiForSystem(), 96), nullptr, nullptr, inst, nullptr);
     BOOL dark = FALSE;
     DwmSetWindowAttribute(hwnd, 20 /* DWMWA_USE_IMMERSIVE_DARK_MODE */, &dark, sizeof dark);

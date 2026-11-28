@@ -1,13 +1,13 @@
 #!/bin/zsh
-# Builds mac/build/PluginRack.app (Apple Silicon, ad-hoc signed) with AU + VST3 hosting.
+# Builds "mac/build/dk PLUG-IN-RACK.app" (Apple Silicon, ad-hoc signed) with AU + VST3 hosting.
 set -euo pipefail
 cd "$(dirname "$0")"
 source ../scripts/version.sh
 
 ./build_vst3.sh
 
-APP=build/PluginRack.app
-rm -rf build/PluginRack.app
+APP="build/$PR_PRODUCT_NAME.app"
+rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 
 BRIDGE=../shared/vst3host/vst3host.h

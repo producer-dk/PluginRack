@@ -1,4 +1,4 @@
-# PluginRack
+# dk PLUG-IN-RACK
 
 컴퓨터에서 재생되는 **모든 소리**를 실제 **AU / VST3 플러그인** 체인으로 처리해서 원하는 출력 장치로 내보내는 앱이에요.
 macOS와 Windows를 지원해요.
@@ -62,7 +62,7 @@ git submodule update --init --recursive
 
 ```bash
 ./build.sh            # 둘 다
-./build.sh mac        # mac/build/PluginRack.app
+./build.sh mac        # "mac/build/dk PLUG-IN-RACK.app"
 ./build.sh windows    # windows/build/dist/PluginRack.exe (+ PluginRackAPO.dll, PluginRackAPOSetup.exe)
 ARCH=arm64 windows/build.sh   # windows/build/dist-arm64/ (Windows on ARM)
 ```
@@ -114,6 +114,6 @@ GitHub Actions(`.github/workflows/build.yml`)가 push와 PR마다 두 플랫폼 
 
 ## 라이선스
 
-- PluginRack: MIT 라이선스 (`LICENSE`)
+- dk PLUG-IN-RACK — MIT 라이선스 (`LICENSE`)
 - VST3 SDK: Steinberg, MIT 라이선스 (`third_party/vst3sdk`)
 - VST는 Steinberg Media Technologies GmbH의 상표예요.

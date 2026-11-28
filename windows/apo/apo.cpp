@@ -130,8 +130,8 @@ public:
     ZeroMemory(p, sizeof(*p) + sizeof(IID));
     p->clsid = CLSID_PluginRackAPO;
     p->Flags = (APO_FLAG)(APO_FLAG_INPLACE | APO_FLAG_DEFAULT);
-    wcscpy(p->szFriendlyName, L"PluginRack");
-    wcscpy(p->szCopyrightInfo, L"Copyright (c) 2026 producer-dk");
+    wcscpy(p->szFriendlyName, L"dk PLUG-IN-RACK");
+    wcscpy(p->szCopyrightInfo, L"Copyright (c) 2026 Producer dk");
     p->u32MajorVersion = 1;
     p->u32MinorVersion = 0;
     p->u32MinInputConnections = p->u32MaxInputConnections = 1;

@@ -10,11 +10,11 @@ target=${1:-all}
 mkdir -p "dist/$PR_VERSION"
 if [[ $target == mac || $target == all ]]; then
   mac/release.sh
-  cp mac/build/release/PluginRack-$PR_VERSION-mac.dmg mac/build/release/PluginRack-$PR_VERSION-mac.zip "dist/$PR_VERSION/"
+  cp "mac/build/release/$PR_PACKAGE_NAME-$PR_VERSION-mac.dmg" "mac/build/release/$PR_PACKAGE_NAME-$PR_VERSION-mac.zip" "dist/$PR_VERSION/"
 fi
 if [[ $target == windows || $target == win || $target == all ]]; then
   windows/release.sh
-  cp windows/build/release/PluginRack-$PR_VERSION-windows-setup.exe windows/build/release/PluginRack-$PR_VERSION-windows.zip "dist/$PR_VERSION/"
+  cp "windows/build/release/$PR_PACKAGE_NAME-$PR_VERSION-windows-setup.exe" "windows/build/release/$PR_PACKAGE_NAME-$PR_VERSION-windows.zip" "dist/$PR_VERSION/"
 fi
-( cd "dist/$PR_VERSION" && shasum -a 256 PluginRack-* > SHA256SUMS.txt && cat SHA256SUMS.txt )
+( cd "dist/$PR_VERSION" && shasum -a 256 "$PR_PACKAGE_NAME-$PR_VERSION"-* > SHA256SUMS.txt && cat SHA256SUMS.txt )
 echo "Release $PR_VERSION (build $PR_BUILD): dist/$PR_VERSION/"
