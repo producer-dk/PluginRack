@@ -192,11 +192,15 @@ for (t, st, m) in specs {
     var unit: AVAudioUnit?
     var loadErr: Error?
     let sem = DispatchSemaphore(value: 0)
-    AVAudioUnit.instantiate(with: d, options: []) { u, e in unit = u; loadErr = e; sem.signal() }
+    // CHAINTEST_OOP: load out of process, as the sandboxed (Mac App Store) app does.
+    let opts: AudioComponentInstantiationOptions = ProcessInfo.processInfo.environment["CHAINTEST_OOP"] != nil ? .loadOutOfProcess : []
+    AVAudioUnit.instantiate(with: d, options: opts) { u, e in unit = u; loadErr = e; sem.signal() }
     while sem.wait(timeout: .now()) == .timedOut { RunLoop.current.run(until: Date().addingTimeInterval(0.01)) }
     guard let unit else { print("✗ \(name): load failed \(String(describing: loadErr))"); failures += 1; continue }
 
     let slot = PluginSlot(name: name, manufacturer: "", component: d, avUnit: unit)
+    // CHAINTEST_REPREPARE: prepare at 44.1 kHz first, then again at the test rate (like an output device change).
+    if ProcessInfo.processInfo.environment["CHAINTEST_REPREPARE"] != nil { try? slot.prepare(sampleRate: 44100, maxFrames: 256) }
     do { try slot.prepare(sampleRate: sr, maxFrames: testMaxBlock) }
     catch { print("✗ \(name): prepare: \(error.localizedDescription)"); failures += 1; continue }
     if ProcessInfo.processInfo.environment["CHAINTEST_AVENGINE"] != nil {

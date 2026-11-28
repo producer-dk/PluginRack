@@ -87,6 +87,7 @@ final class PluginSlot: Identifiable {
     fileprivate let pull = PullContext()
     fileprivate let outList = AudioBufferList.allocate(maximumBuffers: 2)
     fileprivate var engine: AVAudioEngine?
+    fileprivate var sourceNode: AVAudioSourceNode?
     fileprivate var renderBlock: AVAudioEngineManualRenderingBlock?
     /// Largest block this slot was prepared for. Plugins get the device's real buffer size here (like a DAW);
     /// larger callbacks are split. Over-reporting it (we used to say 8192) made e.g. SSL meters update ~4x/s.
@@ -148,17 +149,10 @@ final class PluginSlot: Identifiable {
     /// but some plugins then updated their editors far less often (SSL Fusion meters: ~4 vs ~40 updates/s).
     private func prepareAU(sampleRate: Double, maxFrames: AUAudioFrameCount) throws {
         guard let avUnit else { return }
-        if let old = engine {
-            old.stop()
-            old.detach(avUnit)
-            engine = nil
-            renderBlock = nil
-        }
         let fmt = AVAudioFormat(standardFormatWithSampleRate: sampleRate, channels: 2)!
-        let e = AVAudioEngine()
-        do {
-            try e.enableManualRenderingMode(.realtime, format: fmt, maximumFrameCount: maxFrames)
-        } catch { throw fail(6, "manual rendering setup failed [\(error.localizedDescription)]") }
+        // Re-preparing keeps the engine and its nodes and only changes the format: detaching the unit and attaching
+        // it to a new engine silently stopped out-of-process AUs (Mac App Store build) from rendering.
+        // The source node's format is fixed at creation, so it is replaced on every prepare.
         let pull = self.pull
         let source = AVAudioSourceNode(format: fmt) { _, _, frames, abl in
             let b = UnsafeMutableAudioBufferListPointer(abl)
@@ -170,19 +164,34 @@ final class PluginSlot: Identifiable {
             }
             return noErr
         }
-        installAUHostCallbacks(avUnit.audioUnit)
+        let e: AVAudioEngine
+        if let old = engine {
+            old.stop()
+            renderBlock = nil
+            if let oldSource = sourceNode { old.detach(oldSource) }
+            e = old
+        } else {
+            e = AVAudioEngine()
+            installAUHostCallbacks(avUnit.audioUnit)
+        }
+        do {
+            try e.enableManualRenderingMode(.realtime, format: fmt, maximumFrameCount: maxFrames)
+        } catch { throw fail(6, "manual rendering setup failed [\(error.localizedDescription)]") }
         e.attach(source)
-        e.attach(avUnit)
+        if engine == nil { e.attach(avUnit) }
         // Connecting with a stereo format fails for mono-only plugins.
         guard (try? ObjCCatch { e.connect(source, to: avUnit, format: fmt); e.connect(avUnit, to: e.mainMixerNode, format: fmt) }) != nil else {
-            e.detach(source); e.detach(avUnit)
+            e.stop(); e.detach(source); e.detach(avUnit)
+            engine = nil; sourceNode = nil
             throw fail(2, "stereo \(Int(sampleRate)) Hz not supported (mono-only plugin?)")
         }
         do { try e.start() } catch {
             e.detach(source); e.detach(avUnit)
+            engine = nil; sourceNode = nil
             throw fail(4, "start failed [\(error.localizedDescription)]")
         }
         engine = e
+        sourceNode = source
         renderBlock = e.manualRenderingBlock
     }
 }

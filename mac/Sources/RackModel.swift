@@ -59,7 +59,7 @@ final class RackModel: ObservableObject {
         refreshDevices()
         observeSystemOutput()
         scanAU()
-        loadVST3Cache()
+        if Self.vst3Supported { loadVST3Cache() }
         // 60 Hz host idle (VST3 parameter feedback + any messages not yet delivered), 30 Hz meters,
         // ~4 Hz plugin status rows. Added in .common mode so it keeps running while a menu or window drag is tracking.
         let timer = Timer(timeInterval: 1.0 / 60, repeats: true) { [weak self] _ in
@@ -97,7 +97,7 @@ final class RackModel: ObservableObject {
                 self?.slots.filter { which == "1" || $0.name.contains(which) }.forEach { self?.openEditor($0) }
             }
         }
-        Task { await scanVST3() }
+        if Self.vst3Supported { Task { await scanVST3() } }
     }
 
     private func decay(_ old: Float, _ new: Float) -> Float { max(new, old * 0.72) }
@@ -315,7 +315,7 @@ final class RackModel: ObservableObject {
 
     nonisolated private static func findBundles() -> [String] {
         let roots = ["/Library/Audio/Plug-Ins/VST3",
-                     (NSHomeDirectory() as NSString).appendingPathComponent("Library/Audio/Plug-Ins/VST3")]
+                     (realHomeDirectory as NSString).appendingPathComponent("Library/Audio/Plug-Ins/VST3")]
         var out: [String] = []
         for root in roots {
             guard let e = FileManager.default.enumerator(atPath: root) else { continue }
@@ -327,6 +327,18 @@ final class RackModel: ObservableObject {
             }
         }
         return out
+    }
+
+    /// Running in the App Sandbox (Mac App Store build). AUs are then loaded out of process (as in GarageBand),
+    /// which keeps copy-protected (iLok/PACE) plugins working; VST3 bundles would have to load inside the sandbox,
+    /// where those plugins fail, so the store build offers AU only.
+    nonisolated static let sandboxed = ProcessInfo.processInfo.environment["APP_SANDBOX_CONTAINER_ID"] != nil
+    nonisolated static var vst3Supported: Bool { !sandboxed }
+
+    /// The user's real home folder. Inside the App Sandbox NSHomeDirectory() is the app's container.
+    nonisolated static var realHomeDirectory: String {
+        if let pw = getpwuid(getuid()), let dir = pw.pointee.pw_dir { return String(cString: dir) }
+        return NSHomeDirectory()
     }
 
     nonisolated private static func mtime(_ path: String) -> Double {
@@ -370,6 +382,7 @@ final class RackModel: ObservableObject {
     }
 
     func scanVST3(force: Bool = false) async {
+        guard Self.vst3Supported else { return }
         let bundles = await Task.detached { Self.findBundles() }.value
         let todo = bundles.filter { force || vst3Cache[$0]?.mtime != Self.mtime($0) }
         // Forget bundles that were uninstalled.
@@ -413,12 +426,13 @@ final class RackModel: ObservableObject {
 
     func add(_ p: AvailablePlugin, state: Data? = nil, bypassed: Bool = false, done: (() -> Void)? = nil) {
         if p.format == "VST3" {
+            guard Self.vst3Supported else { done?(); return }
             addVST3(p, state: state, bypassed: bypassed)
             done?()
             return
         }
         guard let desc = p.desc else { return }
-        AVAudioUnit.instantiate(with: desc, options: []) { [weak self] unit, err in
+        AVAudioUnit.instantiate(with: desc, options: Self.sandboxed ? .loadOutOfProcess : []) { [weak self] unit, err in
             DispatchQueue.main.async {
                 defer { done?() }
                 guard let self else { return }
@@ -502,7 +516,8 @@ final class RackModel: ObservableObject {
         guard let au = slot.au, let avUnit = slot.avUnit else { return }
         // AUv2 plugins: create the view from the plugin's Cocoa UI factory. AUAudioUnit.requestViewController hands
         // out a view only once per instance for v2 plugins, so a reopened editor came back as the generic view.
-        if let view = auCocoaView(avUnit.audioUnit) {
+        // Sandboxed (Mac App Store) builds run AUs out of process; their views come through requestViewController.
+        if !Self.sandboxed, let view = auCocoaView(avUnit.audioUnit) {
             let c = NSViewController()
             c.view = view
             presentAUEditor(slot, controller: c)

@@ -236,7 +236,7 @@ struct PluginBrowser: View {
                 Picker("", selection: $formatFilter) {
                     Text("전체").tag("전체")
                     Text("AU (\(model.auPlugins.count))").tag("AU")
-                    Text("VST3 (\(model.vst3Plugins.count))").tag("VST3")
+                    if RackModel.vst3Supported { Text("VST3 (\(model.vst3Plugins.count))").tag("VST3") }
                 }
                 .pickerStyle(.segmented).labelsHidden().frame(width: 260)
                 Spacer()
@@ -261,9 +261,11 @@ struct PluginBrowser: View {
                 } else {
                     Text("더블클릭해도 추가됩니다.").font(.caption).foregroundStyle(.secondary)
                 }
-                Button("VST3 다시 스캔") { Task { await model.scanVST3(force: true) } }
-                    .buttonStyle(.link).font(.caption)
-                    .disabled(model.vst3ScanStatus?.hasPrefix("VST3 스캔 중") == true)
+                if RackModel.vst3Supported {
+                    Button("VST3 다시 스캔") { Task { await model.scanVST3(force: true) } }
+                        .buttonStyle(.link).font(.caption)
+                        .disabled(model.vst3ScanStatus?.hasPrefix("VST3 스캔 중") == true)
+                }
                 Spacer()
                 Button("취소") { isPresented = false }.keyboardShortcut(.cancelAction)
                 Button("추가") {

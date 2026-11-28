@@ -112,6 +112,21 @@ APO 로그는 `C:\ProgramData\PluginRack\apo-log.txt`, 설치 로그는 `PluginR
 
 GitHub Actions(`.github/workflows/build.yml`)가 push와 PR마다 두 플랫폼 빌드를 확인해요.
 
+### Mac App Store 빌드
+
+앱스토어판은 App Sandbox 안에서 실행돼요. 같은 코드가 샌드박스를 감지하면 이렇게 동작해요.
+
+- AU는 별도 프로세스(Apple AU 호스팅 서비스)에서 불러와요. iLok(PACE) 보호 플러그인도 GarageBand처럼 그대로 동작해요.
+- VST3는 샌드박스 안에서 PACE 보호 플러그인이 로드되지 않아서 앱스토어판에서는 제공하지 않아요. 스캐너도 번들에서 빠져요.
+
+```bash
+# 로컬 시험판 (애드혹 서명, 번들 ID local.pluginrack.app.sandboxpreview)
+mac/app-store/prepare-sandbox-preview.sh "mac/build/dk PLUG-IN-RACK.app" "/tmp/Sandbox Preview.app"
+
+# 제출용 .pkg (Apple Distribution · Mac Installer Distribution 인증서와 프로비저닝 프로필 필요)
+TEAM_ID=… BUNDLE_ID=… PROFILE=….provisionprofile mac/app-store/build-app-store.sh
+```
+
 ## 라이선스
 
 - dk PLUG-IN-RACK — MIT 라이선스 (`LICENSE`)

@@ -3,6 +3,15 @@
 이 프로젝트의 주요 변경 사항을 버전별로 적어요. 버전 규칙은 [Semantic Versioning](https://semver.org/lang/ko/)을 따라요.
 새 버전은 `./scripts/bump-version.sh <x.y.z|major|minor|patch>`로 시작해요.
 
+## [Unreleased]
+
+### 추가
+- macOS: Mac App Store용 샌드박스 빌드 — AU를 별도 프로세스에서 불러와 iLok 보호 플러그인도 동작, VST3는 제외
+  (`mac/app-store/build-app-store.sh`, 로컬 시험판 `prepare-sandbox-preview.sh`)
+
+### 수정
+- macOS: 출력 장치나 샘플레이트가 바뀌어 플러그인을 다시 준비할 때 AU를 새 엔진으로 옮기지 않고 기존 엔진을 재사용
+
 ## [1.1.0] - 2026-11-28
 
 ### 변경
