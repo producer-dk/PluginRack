@@ -43,7 +43,7 @@ inline USHORT fileMachine(const std::wstring &path) {
 }
 
 inline const wchar_t *machineName(USHORT m) {
-    return m == kMachineArm64 ? L"ARM64" : m == kMachineX64 ? L"x64" : L"알 수 없음";
+    return m == kMachineArm64 ? L"ARM64" : m == kMachineX64 ? L"x64" : L"unknown";
 }
 
 /// False when the DLL exists but is built for another architecture than this Windows (unreadable counts as fitting).

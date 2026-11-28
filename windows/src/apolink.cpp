@@ -33,8 +33,8 @@ std::wstring ApoLink::archProblem() {
     std::wstring dll = exeDir() + L"\\PluginRackAPO.dll";
     if (prapo::dllFitsThisPc(dll)) return {};
     std::wstring pc = prapo::machineName(prapo::nativeMachine()), app = prapo::machineName(prapo::fileMachine(dll));
-    return L"이 PC는 " + pc + L" Windows인데 이 dk PLUG-IN-RACK은 " + app + L"용이라 출력 장치에 바로 적용(APO)할 수 없어요. " + pc +
-           L"용을 받아 주세요(설치 프로그램 1.1.1 이상은 알아서 맞는 버전을 설치해요).";
+    return L"This PC runs " + pc + L" Windows, but this dk PLUG-IN-RACK is the " + app + L" build, so it can't apply to an output (APO). "
+           L"Get the " + pc + L" build (installer 1.1.1 or later picks the right one).";
 }
 
 bool ApoLink::installedDllMismatch() {

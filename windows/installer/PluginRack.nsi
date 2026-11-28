@@ -21,24 +21,24 @@ RequestExecutionLevel admin
 SetCompressor /SOLID lzma
 BrandingText "${APP} ${VERSION}"
 VIProductVersion "${VERSION}.${BUILD}"
-VIAddVersionKey /LANG=1042 "ProductName" "${APP}"
-VIAddVersionKey /LANG=1042 "CompanyName" "Producer dk"
-VIAddVersionKey /LANG=1042 "FileDescription" "${APP} 설치 프로그램"
-VIAddVersionKey /LANG=1042 "FileVersion" "${VERSION}"
-VIAddVersionKey /LANG=1042 "ProductVersion" "${VERSION}"
-VIAddVersionKey /LANG=1042 "LegalCopyright" "(c) Producer dk"
+VIAddVersionKey /LANG=1033 "ProductName" "${APP}"
+VIAddVersionKey /LANG=1033 "CompanyName" "Producer dk"
+VIAddVersionKey /LANG=1033 "FileDescription" "${APP} Setup"
+VIAddVersionKey /LANG=1033 "FileVersion" "${VERSION}"
+VIAddVersionKey /LANG=1033 "ProductVersion" "${VERSION}"
+VIAddVersionKey /LANG=1033 "LegalCopyright" "(c) Producer dk"
 
 !define MUI_ICON "..\res\app.ico"
 !define MUI_UNICON "..\res\app.ico"
 !define MUI_ABORTWARNING
-!define MUI_WELCOMEPAGE_TEXT "${APP}은 Windows에서 재생되는 모든 소리를 VST3 플러그인 체인으로 처리해 원하는 출력 장치로 내보내요. 제작 · Producer dk$\r$\n$\r$\n[시스템 변경 안내]$\r$\n· 앱에서 출력 장치를 고르면, 확인을 받은 뒤 그 장치의 Windows 오디오 효과 설정에 ${APP}(APO)을 등록해요. 그 장치로 나가는 모든 소리에 적용돼요.$\r$\n· 업데이트를 설치할 때는 Windows 오디오 서비스가 잠깐 멈췄다가 다시 시작돼요.$\r$\n· 제거하면 장치의 오디오 효과 설정을 원래대로 되돌려요.$\r$\n$\r$\n[다음]을 눌러 계속하세요."
+!define MUI_WELCOMEPAGE_TEXT "${APP} runs everything Windows plays through a chain of VST3 plug-ins and sends it to the output you choose. Made by Producer dk$\r$\n$\r$\n[Changes to your system]$\r$\n· When you pick an output device in the app, ${APP} (APO) is registered in that device's Windows audio effects settings, after you confirm. It applies to everything played on that device.$\r$\n· Installing an update briefly stops and restarts the Windows audio service.$\r$\n· Uninstalling restores the device's original audio effects settings.$\r$\n$\r$\nClick Next to continue."
 !define MUI_FINISHPAGE_RUN "$INSTDIR\PluginRack.exe"
-!define MUI_FINISHPAGE_RUN_TEXT "${APP} 실행"
+!define MUI_FINISHPAGE_RUN_TEXT "Run ${APP}"
 !define MUI_FINISHPAGE_SHOWREADME
-!define MUI_FINISHPAGE_SHOWREADME_TEXT "Producer dk YouTube 열기"
+!define MUI_FINISHPAGE_SHOWREADME_TEXT "Open Producer dk on YouTube"
 !define MUI_FINISHPAGE_SHOWREADME_FUNCTION OpenProducerYouTube
 !define MUI_FINISHPAGE_SHOWREADME_NOTCHECKED
-!define MUI_FINISHPAGE_LINK "VB-CABLE 받기 (가상 오디오 장치, 무료)"
+!define MUI_FINISHPAGE_LINK "Get VB-CABLE (virtual audio device, free)"
 !define MUI_FINISHPAGE_LINK_LOCATION "https://vb-audio.com/Cable/"
 
 !insertmacro MUI_PAGE_WELCOME
@@ -47,7 +47,7 @@ VIAddVersionKey /LANG=1042 "LegalCopyright" "(c) Producer dk"
 !insertmacro MUI_PAGE_FINISH
 !insertmacro MUI_UNPAGE_CONFIRM
 !insertmacro MUI_UNPAGE_INSTFILES
-!insertmacro MUI_LANGUAGE "Korean"
+!insertmacro MUI_LANGUAGE "English"
 
 Function OpenProducerYouTube
   ExecShell "open" "https://www.youtube.com/@Producerdk"
@@ -55,13 +55,13 @@ FunctionEnd
 
 Function .onInit
   ${IfNot} ${RunningX64}
-    MessageBox MB_ICONSTOP "${APP}은 64비트 Windows 10/11에서만 실행돼요."
+    MessageBox MB_ICONSTOP "${APP} needs 64-bit Windows 10 or 11."
     Abort
   ${EndIf}
 !ifndef HAVE_ARM64
   ; the Windows audio engine on ARM cannot load the x64 APO: the output device would go silent
   ${If} ${IsNativeARM64}
-    MessageBox MB_ICONSTOP "이 설치 프로그램에는 ARM64용 ${APP}이 들어 있지 않아요. ARM64용(windows-arm64.zip)을 받아 주세요."
+    MessageBox MB_ICONSTOP "This installer has no ARM64 build of ${APP}. Download the ARM64 version (windows-arm64.zip)."
     Abort
   ${EndIf}
 !endif

@@ -6,6 +6,7 @@
 #include "audio.h"
 #include "common.h"
 #include "scanner.h"
+#include "theme.h"
 
 #include <commctrl.h>
 #include <dwmapi.h>
@@ -28,7 +29,12 @@ HINSTANCE gInst;
 HWND gMain, gBypassBtn, gStatus, gSrcLabel, gSrcCombo, gOutLabel, gOutCombo, gMeter, gGainLabel, gGain;
 HWND gBanner, gList, gEmpty, gBtnAdd, gBtnEdit, gBtnToggle, gBtnUp, gBtnDown, gBtnRemove;
 HWND gBrowser;
-HFONT gFont, gFontBold, gFontSmall, gFontBig;
+HFONT gFont, gFontBold, gFontSmall, gFontBig, gFontTitle, gFontLogo, gFontCaps;
+// Static face (gradient, modules, plaques, footer) rendered once per size; controls copy their background from it.
+HDC gBgDC;
+HBITMAP gBgBmp;
+HGDIOBJ gBgOld;
+theme::FaceLayout gFace;
 int gDpi = 96;
 
 Engine gEngine;
@@ -67,7 +73,7 @@ enum {
     ID_B_SEARCH = 200, ID_B_LIST, ID_B_ADD, ID_B_RESCAN, ID_B_CLOSE, ID_B_STATUS,
 };
 
-const COLORREF kOrange = RGB(255, 149, 0), kGreen = RGB(52, 168, 83), kRed = RGB(217, 48, 37), kGray = RGB(128, 128, 128);
+const COLORREF kGreen = theme::kLedOn, kRed = theme::kLedError, kGray = theme::kLedIdle;
 
 int S(int v) { return MulDiv(v, gDpi, 96); }
 
@@ -199,7 +205,7 @@ void refreshList(int select = -2) {
     if (sel >= 0) SendMessageW(gList, LB_SETCURSEL, sel, 0);
     SendMessageW(gList, WM_SETREDRAW, TRUE, 0);
     InvalidateRect(gList, nullptr, TRUE);
-    ShowWindow(gEmpty, gSlots.empty() ? SW_SHOW : SW_HIDE);
+    ShowWindow(gEmpty, SW_HIDE); // the empty-chain message is drawn by the list itself
 }
 
 int selectedSlot() {
@@ -240,7 +246,7 @@ void addPlugin(const PluginInfo &info) {
     std::string err;
     auto s = loadSlot(info.path, info.cid, info.name, info.vendor, err);
     if (!s->plug) {
-        std::wstring m = L"플러그인을 불러오지 못했어요.\n\n" + widen(info.name) + L"\n" + widen(err);
+        std::wstring m = L"Couldn't load the plug-in.\n\n" + widen(info.name) + L"\n" + widen(err);
         MessageBoxW(gBrowser ? gBrowser : gMain, m.c_str(), productName, MB_ICONWARNING);
         return;
     }
@@ -333,7 +339,7 @@ void openEditor(Slot &s) {
     double w = 0, h = 0;
     int resizable = 0;
     if (vst3_editor_create(s.plug, &w, &h, &resizable, editorResized, &s) != 0) {
-        MessageBoxW(gMain, (widen(s.name) + L"에는 편집 화면이 없어요.").c_str(), productName, MB_ICONINFORMATION);
+        MessageBoxW(gMain, (widen(s.name) + L" has no editor.").c_str(), productName, MB_ICONINFORMATION);
         return;
     }
     DWORD style = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX | WS_CLIPCHILDREN;
@@ -347,7 +353,7 @@ void openEditor(Slot &s) {
     setClientSize(hwnd, (int)w, (int)h);
     if (vst3_editor_attach(s.plug, hwnd) != 0) {
         closeEditor(s);
-        MessageBoxW(gMain, (widen(s.name) + L" 편집 화면을 열 수 없어요.").c_str(), productName, MB_ICONWARNING);
+        MessageBoxW(gMain, (L"Couldn't open the " + widen(s.name) + L" editor.").c_str(), productName, MB_ICONWARNING);
         return;
     }
     ShowWindow(hwnd, SW_SHOW);
@@ -377,6 +383,7 @@ void setBanner(const std::wstring &text) {
     if (text == gBannerText) return;
     gBannerText = text;
     SetWindowTextW(gBanner, text.c_str());
+    InvalidateRect(gBanner, nullptr, FALSE);
     ShowWindow(gBanner, text.empty() ? SW_HIDE : SW_SHOW);
     RECT r;
     GetClientRect(gMain, &r);
@@ -389,33 +396,33 @@ void updateStatus() {
     std::wstring t;
     if (apoMode()) {
         wchar_t b[256];
-        if (!ApoLink::available()) t = ApoLink::archProblem().empty() ? L"○ APO 구성 요소 없음" : L"○ 이 PC에 맞지 않는 버전이라 APO를 쓸 수 없어요";
-        else if (gApoDevice.empty()) t = L"○ 아직 적용된 출력 장치 없음";
-        else if (gApoDllMismatch) t = L"⚠ 적용된 APO가 이 PC와 맞지 않아 소리가 나지 않아요";
+        if (!ApoLink::available()) t = ApoLink::archProblem().empty() ? L"○ APO components missing" : L"○ Wrong build for this PC: APO unavailable";
+        else if (gApoDevice.empty()) t = L"○ Not applied to an output yet";
+        else if (gApoDllMismatch) t = L"⚠ The applied APO doesn't fit this PC: no sound";
         else if (gApo.alive()) {
-            swprintf(b, 256, L"● APO 동작 중   %.1f kHz · 블록 %u", gApo.sampleRate() / 1000.0, gApo.maxFrames());
+            swprintf(b, 256, L"● APO active   %.1f kHz · block %u", gApo.sampleRate() / 1000.0, gApo.maxFrames());
             t = b;
-        } else t = L"○ APO 대기 — 소리가 재생되면 동작해요";
+        } else t = L"○ APO idle — starts when sound plays";
     } else if (gEngine.running()) {
         wchar_t b[256];
-        swprintf(b, 256, L"● 동작 중   %.1f kHz · 블록 %d", gEngine.sampleRate / 1000.0, gEngine.blockSize);
+        swprintf(b, 256, L"● Active   %.1f kHz · block %d", gEngine.sampleRate / 1000.0, gEngine.blockSize);
         t = b;
         if (gEngine.sourceRate != gEngine.sampleRate) {
-            swprintf(b, 256, L" · 입력 %.1f kHz 변환", gEngine.sourceRate / 1000.0);
+            swprintf(b, 256, L" · input %.1f kHz resampled", gEngine.sourceRate / 1000.0);
             t += b;
         }
     } else {
-        t = gEngineError.empty() ? L"○ 정지" : L"○ 정지 — " + gEngineError;
+        t = gEngineError.empty() ? L"○ Stopped" : L"○ Stopped — " + gEngineError;
     }
     wchar_t cur[512];
     GetWindowTextW(gStatus, cur, 512);
-    if (t != cur) SetWindowTextW(gStatus, t.c_str());
+    if (t != cur) { SetWindowTextW(gStatus, t.c_str()); InvalidateRect(gStatus, nullptr, FALSE); }
 }
 
 void fillCombos() {
     SendMessageW(gModeCombo, CB_RESETCONTENT, 0, 0);
-    SendMessageW(gModeCombo, CB_ADDSTRING, 0, (LPARAM)L"출력 장치에 바로 적용 (APO, 권장)");
-    SendMessageW(gModeCombo, CB_ADDSTRING, 0, (LPARAM)L"가상 오디오 장치 경유 (VB-CABLE)");
+    SendMessageW(gModeCombo, CB_ADDSTRING, 0, (LPARAM)L"Apply to output (APO, recommended)");
+    SendMessageW(gModeCombo, CB_ADDSTRING, 0, (LPARAM)L"Via virtual cable (VB-CABLE)");
     SendMessageW(gModeCombo, CB_SETCURSEL, apoMode() ? 0 : 1, 0);
     SendMessageW(gSrcCombo, CB_RESETCONTENT, 0, 0);
     SendMessageW(gOutCombo, CB_RESETCONTENT, 0, 0);
@@ -426,7 +433,7 @@ void fillCombos() {
         for (size_t i = 0; i < gDevices.size(); ++i) {
             auto &d = gDevices[i];
             bool on = !gApoDevice.empty() && _wcsicmp(d.id.c_str(), gApoDevice.c_str()) == 0;
-            std::wstring label = d.name + (on ? L"   ✓ 적용 중" : L"") + (looksVirtual(d.name) ? L"  (가상 장치)" : L"");
+            std::wstring label = d.name + (on ? L"   ✓ applied" : L"") + (looksVirtual(d.name) ? L"  (virtual)" : L"");
             int k = (int)SendMessageW(gOutCombo, CB_ADDSTRING, 0, (LPARAM)label.c_str());
             SendMessageW(gOutCombo, CB_SETITEMDATA, k, (LPARAM)i);
             if (on) outSel = k;
@@ -436,7 +443,7 @@ void fillCombos() {
     }
     for (size_t i = 0; i < gDevices.size(); ++i) {
         auto &d = gDevices[i];
-        std::wstring label = d.name + (looksVirtual(d.name) ? L"  (가상 장치)" : L"");
+        std::wstring label = d.name + (looksVirtual(d.name) ? L"  (virtual)" : L"");
         int k = (int)SendMessageW(gSrcCombo, CB_ADDSTRING, 0, (LPARAM)label.c_str());
         SendMessageW(gSrcCombo, CB_SETITEMDATA, k, (LPARAM)i);
         if (d.id == gSrcId) srcSel = k;
@@ -469,18 +476,18 @@ void chooseDevices(const std::wstring &systemDefault) {
 
 void updateApoBanner() {
     if (!ApoLink::archProblem().empty())
-        setBanner(ApoLink::archProblem() + L" 지금은 위의 처리 방식을 \"가상 오디오 장치 경유\"로 바꿔서 쓸 수 있어요.");
+        setBanner(ApoLink::archProblem() + L" For now, switch MODE above to \"Via virtual cable\".");
     else if (!ApoLink::available())
-        setBanner(L"APO 구성 요소(PluginRackAPO.dll, PluginRackAPOSetup.exe)가 PluginRack.exe 옆에 없어요. dk PLUG-IN-RACK을 다시 설치하거나 "
-                  L"위의 처리 방식을 \"가상 오디오 장치 경유\"로 바꿔 주세요.");
+        setBanner(L"The APO components (PluginRackAPO.dll, PluginRackAPOSetup.exe) aren't next to PluginRack.exe. Reinstall dk PLUG-IN-RACK "
+                  L"or switch MODE above to \"Via virtual cable\".");
     else if (gApoDevice.empty())
-        setBanner(L"dk PLUG-IN-RACK이 아직 어떤 출력 장치에도 적용되지 않았어요. 위의 \"적용 장치\"에서 고르거나 이 배너를 누르면 "
-                  L"지금 기본 출력 장치에 적용해요(관리자 권한 필요).");
+        setBanner(L"dk PLUG-IN-RACK isn't applied to an output yet. Choose one under APPLY TO above, or click this banner to apply it to "
+                  L"the default output (needs admin rights).");
     else if (gApoDllMismatch)
-        setBanner(L"\"" + deviceNameFor(gApoDevice) + L"\"에 적용된 APO 파일이 이 PC의 Windows와 맞지 않아 이 장치에서 소리가 나지 않아요. "
-                  L"이 배너를 누르면 이 버전으로 다시 적용해요(관리자 권한 필요).");
+        setBanner(L"The APO on \"" + deviceNameFor(gApoDevice) + L"\" doesn't fit this PC's Windows, so this device plays no sound. "
+                  L"Click this banner to apply this build again (needs admin rights).");
     else if (!gApo.isOpen())
-        setBanner(L"공유 상태 폴더(C:\\ProgramData\\PluginRack)를 열 수 없어요. 적용 장치를 다시 골라 APO를 다시 설치해 주세요.");
+        setBanner(L"Can't open the shared state folder (C:\\ProgramData\\PluginRack). Choose the device under APPLY TO again to reinstall the APO.");
     else
         setBanner(L"");
 }
@@ -509,11 +516,11 @@ void startApo() {
 
 void installApo(const std::wstring &endpointId) {
     std::wstring name = deviceNameFor(endpointId);
-    setBanner(L"\"" + name + L"\"에 적용하는 중… (Windows 소리가 잠깐 끊겨요)");
+    setBanner(L"Applying to \"" + name + L"\"… (Windows sound pauses for a moment)");
     UpdateWindow(gMain);
     int code = ApoLink::runSetup(gMain, L"--install \"" + endpointId + L"\" --quiet");
     if (code > 0)
-        MessageBoxW(gMain, (L"\"" + name + L"\"에 적용하지 못했어요. 자세한 내용은 PluginRackAPOSetup.log에 있어요.").c_str(), productName, MB_ICONWARNING);
+        MessageBoxW(gMain, (L"Couldn't apply to \"" + name + L"\". See PluginRackAPOSetup.log for details.").c_str(), productName, MB_ICONWARNING);
     gApo.open();
     saveChain();
     fillCombos();
@@ -539,22 +546,22 @@ void startEngine() {
     gEngine.stop();
     gEngineError.clear();
     if (gSrcId.empty()) {
-        gEngineError = L"가상 오디오 장치 없음";
-        setBanner(L"Windows 소리를 받을 가상 오디오 장치가 없어요. VB-CABLE(무료, vb-audio.com/Cable)을 설치한 뒤 "
-                  L"dk PLUG-IN-RACK을 다시 열면 자동으로 연결돼요. 이 배너를 누르면 다운로드 페이지가 열려요.");
+        gEngineError = L"No virtual audio device";
+        setBanner(L"There's no virtual audio device to receive Windows sound. Install VB-CABLE (free, vb-audio.com/Cable) and reopen "
+                  L"dk PLUG-IN-RACK; it connects automatically. Click this banner to open the download page.");
     } else if (gOutId.empty()) {
-        gEngineError = L"출력 장치 없음";
-        setBanner(L"소리를 내보낼 출력 장치(스피커, 헤드폰 등)가 없어요.");
+        gEngineError = L"No output device";
+        setBanner(L"There's no output device (speakers, headphones…) to play to.");
     } else {
         bool routed = defaultRenderDeviceId() == gSrcId || setDefaultRenderDevice(gSrcId); // Windows plays into the cable
         std::wstring err;
         if (!gEngine.start(gSrcId, gOutId, err)) {
             gEngineError = err;
             logf("engine start failed: %s", narrow(err).c_str());
-            setBanner(L"오디오를 시작하지 못했어요: " + err);
+            setBanner(L"Couldn't start audio: " + err);
         } else if (!routed) {
-            setBanner(L"Windows 기본 출력을 \"" + deviceNameFor(gSrcId) + L"\"(으)로 자동 전환하지 못했어요. 작업 표시줄의 소리 아이콘에서 "
-                      L"직접 선택하면 Windows 소리가 dk PLUG-IN-RACK을 거쳐 나가요.");
+            setBanner(L"Couldn't switch the Windows default output to \"" + deviceNameFor(gSrcId) + L"\". Pick it from the sound icon in the "
+                      L"taskbar to route Windows sound through dk PLUG-IN-RACK.");
         } else {
             setBanner(L"");
         }
@@ -593,58 +600,87 @@ void devicesChanged() {
 // ---------------------------------------------------------------- meter control
 float gMeterDisp[4] = {0, 0, 0, 0}; // in L, in R, out L, out R (linear)
 
-LRESULT CALLBACK MeterProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
-    if (msg == WM_ERASEBKGND) return 1;
-    if (msg != WM_PAINT) return DefWindowProcW(hwnd, msg, wp, lp);
+/// Copies the face under `child` into `dc` (child client coordinates `rc`).
+void blitBg(HDC dc, HWND child, const RECT &rc) {
+    if (!gBgDC) { FillRect(dc, &rc, (HBRUSH)GetStockObject(BLACK_BRUSH)); return; }
+    POINT p{0, 0};
+    MapWindowPoints(child, gMain, &p, 1);
+    BitBlt(dc, rc.left, rc.top, rc.right - rc.left, rc.bottom - rc.top, gBgDC, p.x + rc.left, p.y + rc.top, SRCCOPY);
+}
+
+/// Paints a child through an off-screen bitmap: face first, then `draw`.
+template <class F> void paintBuffered(HWND hwnd, F draw) {
     PAINTSTRUCT ps;
     HDC hdc = BeginPaint(hwnd, &ps);
     RECT rc;
     GetClientRect(hwnd, &rc);
     HDC mem = CreateCompatibleDC(hdc);
-    HBITMAP bmp = CreateCompatibleBitmap(hdc, rc.right, rc.bottom);
+    HBITMAP bmp = CreateCompatibleBitmap(hdc, std::max(1L, rc.right), std::max(1L, rc.bottom));
     HGDIOBJ old = SelectObject(mem, bmp);
-    FillRect(mem, &rc, GetSysColorBrush(COLOR_WINDOW));
-    SelectObject(mem, gFontSmall);
-    SetBkMode(mem, TRANSPARENT);
-    SetTextColor(mem, kGray);
-    int labelW = S(34), gap = S(4), rowH = (rc.bottom - gap) / 2, barH = (rowH - S(2)) / 2;
-    const wchar_t *labels[2] = {L"IN", L"OUT"};
-    HBRUSH track = CreateSolidBrush(RGB(230, 230, 232));
-    for (int row = 0; row < 2; ++row) {
-        int y = row * (rowH + gap);
-        RECT lr{0, y, labelW, y + rowH};
-        DrawTextW(mem, labels[row], -1, &lr, DT_SINGLELINE | DT_VCENTER | DT_LEFT);
-        for (int ch = 0; ch < 2; ++ch) {
-            RECT bar{labelW, y + ch * (barH + S(2)), rc.right, y + ch * (barH + S(2)) + barH};
-            FillRect(mem, &bar, track);
-            float v = gMeterDisp[row * 2 + ch];
-            float db = v > 0 ? 20 * std::log10(v) : -100;
-            float frac = std::clamp((db + 60) / 60, 0.f, 1.f);
-            int w = (int)((bar.right - bar.left) * frac);
-            if (w > 0) {
-                // green up to -12 dB, yellow to -3 dB, red above
-                auto seg = [&](float fromDb, float toDb, COLORREF c) {
-                    float a = std::clamp((fromDb + 60) / 60, 0.f, 1.f), b = std::clamp((toDb + 60) / 60, 0.f, 1.f);
-                    int x0 = bar.left + (int)((bar.right - bar.left) * a), x1 = bar.left + (int)((bar.right - bar.left) * std::min(b, frac));
-                    if (x1 <= x0) return;
-                    RECT s{x0, bar.top, x1, bar.bottom};
-                    HBRUSH br = CreateSolidBrush(c);
-                    FillRect(mem, &s, br);
-                    DeleteObject(br);
-                };
-                seg(-60, -12, kGreen);
-                seg(-12, -3, RGB(242, 190, 0));
-                seg(-3, 0, kRed);
-            }
-        }
-    }
-    DeleteObject(track);
+    blitBg(mem, hwnd, rc);
+    draw(mem, rc);
     BitBlt(hdc, 0, 0, rc.right, rc.bottom, mem, 0, 0, SRCCOPY);
     SelectObject(mem, old);
     DeleteObject(bmp);
     DeleteDC(mem);
     EndPaint(hwnd, &ps);
+}
+
+LRESULT CALLBACK MeterProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
+    if (msg == WM_ERASEBKGND) return 1;
+    if (msg != WM_PAINT) return DefWindowProcW(hwnd, msg, wp, lp);
+    paintBuffered(hwnd, [](HDC dc, RECT rc) { theme::drawMeters(dc, rc, gMeterDisp, gFontSmall, gDpi); });
     return 0;
+}
+
+// ---------------------------------------------------------------- master gain knob (drag up/down, wheel, double-click = 0 dB)
+constexpr float kGainLo = -30, kGainHi = 12;
+void setGainLabel();
+void gainChanged(bool final) {
+    gGainDb = std::clamp(std::round(gGainDb * 2) / 2, kGainLo, kGainHi);
+    gEngine.masterGain = std::pow(10.f, gGainDb / 20);
+    if (apoMode()) gApo.setGain(gEngine.masterGain);
+    setGainLabel();
+    InvalidateRect(gGain, nullptr, FALSE);
+    if (final) saveSettings();
+}
+
+LRESULT CALLBACK KnobProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
+    static int dragY = 0;
+    static float dragDb = 0;
+    switch (msg) {
+        case WM_ERASEBKGND: return 1;
+        case WM_PAINT:
+            paintBuffered(hwnd, [hwnd](HDC dc, RECT rc) { theme::drawKnob(dc, rc, gGainDb, kGainLo, kGainHi, GetFocus() == hwnd); });
+            return 0;
+        case WM_LBUTTONDOWN:
+            SetFocus(hwnd);
+            SetCapture(hwnd);
+            dragY = GET_Y_LPARAM(lp);
+            dragDb = gGainDb;
+            return 0;
+        case WM_MOUSEMOVE:
+            if (GetCapture() == hwnd) {
+                float fine = (wp & MK_SHIFT) ? 0.2f : 1.f;
+                gGainDb = dragDb - (GET_Y_LPARAM(lp) - dragY) / (float)S(200) * (kGainHi - kGainLo) * fine;
+                gainChanged(false);
+            }
+            return 0;
+        case WM_LBUTTONUP:
+            if (GetCapture() == hwnd) { ReleaseCapture(); gainChanged(true); }
+            return 0;
+        case WM_LBUTTONDBLCLK: gGainDb = 0; gainChanged(true); return 0;
+        case WM_MOUSEWHEEL: gGainDb += GET_WHEEL_DELTA_WPARAM(wp) > 0 ? 0.5f : -0.5f; gainChanged(true); return 0;
+        case WM_KEYDOWN:
+            if (wp == VK_UP || wp == VK_RIGHT) { gGainDb += 0.5f; gainChanged(true); return 0; }
+            if (wp == VK_DOWN || wp == VK_LEFT) { gGainDb -= 0.5f; gainChanged(true); return 0; }
+            if (wp == VK_HOME) { gGainDb = 0; gainChanged(true); return 0; }
+            break;
+        case WM_SETFOCUS: case WM_KILLFOCUS: InvalidateRect(hwnd, nullptr, FALSE); return 0;
+        case WM_GETDLGCODE: return DLGC_WANTARROWS;
+        case WM_SETCURSOR: SetCursor(LoadCursorW(nullptr, IDC_SIZENS)); return TRUE;
+    }
+    return DefWindowProcW(hwnd, msg, wp, lp);
 }
 
 // ---------------------------------------------------------------- chain list (owner-drawn, drag to reorder)
@@ -652,8 +688,31 @@ int gDragFrom = -1, gInsertAt = -1;
 bool gDragging = false;
 POINT gDownPt;
 
-int itemHeight() { return S(46); }
-int toggleWidth() { return S(64); }
+int itemHeight() { return S(64); } // 56 px card + 8 px gap
+
+/// Where things sit in a row (list client coordinates), right to left: remove, down, up, edit, IN, status.
+struct RowParts {
+    RECT card, grip, badge, text, status, in, edit, up, down, close;
+};
+RowParts rowParts(RECT rc) {
+    RowParts p{};
+    p.card = RECT{rc.left + S(2), rc.top, rc.right - S(2), rc.bottom - S(8)};
+    int cy = (p.card.top + p.card.bottom) / 2, bh = S(30);
+    int x = p.card.right - S(10);
+    auto take = [&](int w, int gapBefore) { RECT r{x - w, cy - bh / 2, x, cy + bh / 2}; x -= w + gapBefore; return r; };
+    p.close = take(S(26), 0);
+    p.down = take(S(26), 0);
+    p.up = take(S(26), S(8));
+    p.edit = take(S(56), S(8));
+    p.in = take(S(50), S(12));
+    p.status = take(S(84), S(8));
+    p.grip = RECT{p.card.left + S(10), cy - S(8), p.card.left + S(26), cy + S(8)};
+    p.badge = RECT{p.card.left + S(34), cy - S(13), p.card.left + S(60), cy + S(13)};
+    p.text = RECT{p.card.left + S(72), p.card.top, x, p.card.bottom};
+    return p;
+}
+
+bool inRect(const RECT &r, int x, int y) { POINT pt{x, y}; return PtInRect(&r, pt) != FALSE; }
 
 int itemAt(HWND list, int y) {
     DWORD r = (DWORD)SendMessageW(list, LB_ITEMFROMPOINT, 0, MAKELPARAM(0, y));
@@ -674,23 +733,56 @@ LRESULT CALLBACK ListSubclass(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp, UINT_PT
             RECT rc;
             GetClientRect(hwnd, &rc);
             int i = itemAt(hwnd, y);
-            if (i >= 0 && x > rc.right - toggleWidth()) {
-                SendMessageW(hwnd, LB_SETCURSEL, i, 0);
-                toggleSlot(i);
-                SetFocus(hwnd);
-                return 0;
+            if (i >= 0) {
+                RECT ir;
+                SendMessageW(hwnd, LB_GETITEMRECT, i, (LPARAM)&ir);
+                RowParts rp = rowParts(ir);
+                auto hit = [&](const RECT &r) { return inRect(r, x, y); };
+                if (hit(rp.in) || hit(rp.edit) || hit(rp.up) || hit(rp.down) || hit(rp.close)) {
+                    SendMessageW(hwnd, LB_SETCURSEL, i, 0);
+                    SetFocus(hwnd);
+                    if (hit(rp.in)) toggleSlot(i);
+                    else if (hit(rp.edit)) openEditor(*gSlots[i]);
+                    else if (hit(rp.up)) moveSlot(i, i - 1);
+                    else if (hit(rp.down)) moveSlot(i, i + 1);
+                    else removeSlot(i);
+                    return 0;
+                }
             }
             gDragFrom = i;
             gDownPt = {x, y};
             break;
         }
         case WM_LBUTTONDBLCLK: {
+            int x = GET_X_LPARAM(lp), y = GET_Y_LPARAM(lp);
+            int i = itemAt(hwnd, y);
+            if (i < 0) return 0;
+            RECT ir;
+            SendMessageW(hwnd, LB_GETITEMRECT, i, (LPARAM)&ir);
+            RowParts rp = rowParts(ir);
+            if (inRect(rp.in, x, y) || inRect(rp.edit, x, y) || inRect(rp.up, x, y) || inRect(rp.down, x, y) || inRect(rp.close, x, y))
+                return SendMessageW(hwnd, WM_LBUTTONDOWN, wp, lp); // second click on a row button acts like a click
+            openEditor(*gSlots[i]);
+            return 0;
+        }
+        case WM_ERASEBKGND: {
+            HDC dc = (HDC)wp;
             RECT rc;
             GetClientRect(hwnd, &rc);
-            int i = itemAt(hwnd, GET_Y_LPARAM(lp));
-            if (i >= 0 && GET_X_LPARAM(lp) > rc.right - toggleWidth()) { toggleSlot(i); return 0; }
-            if (i >= 0) openEditor(*gSlots[i]);
-            return 0;
+            // only the area below the last item: the items paint themselves
+            int n = (int)gSlots.size(), top = (int)SendMessageW(hwnd, LB_GETTOPINDEX, 0, 0);
+            RECT rest = rc;
+            rest.top = std::max(0, (n - top) * itemHeight());
+            if (rest.top < rest.bottom) blitBg(dc, hwnd, rest);
+            if (gSlots.empty()) {
+                SetBkMode(dc, TRANSPARENT);
+                SetTextColor(dc, theme::kInkDim);
+                SelectObject(dc, gFont);
+                RECT t{rc.left + S(20), rc.top + S(30), rc.right - S(20), rc.top + S(90)};
+                DrawTextW(dc, L"No plug-ins yet. Click \"Add Plug-in\" below to build a chain.\nDrag rows to reorder.", -1, &t,
+                          DT_CENTER | DT_WORDBREAK | DT_NOPREFIX);
+            }
+            return 1;
         }
         case WM_MOUSEMOVE:
             if (gDragFrom >= 0 && (wp & MK_LBUTTON)) {
@@ -750,116 +842,89 @@ struct SlotLook {
 };
 
 SlotLook slotLook(Slot &s) {
-    if (!s.plug) return {L"불러오기 실패", kRed};
-    if (s.bypassed) return {L"꺼짐", kGray};
+    if (!s.plug) return {L"Load failed", kRed};
+    if (s.bypassed) return {L"Off", kGray};
     if (apoMode()) {
-        if (!gApo.alive()) return {L"대기", kGray};
-        if (!s.apoKnown) return {L"준비 중", kGray};
-        if (s.apoCode == prapo::SlotLoadFailed) return {L"APO 불러오기 실패", kRed};
-        if (s.apoCode == prapo::SlotPrepareFailed) return {L"APO 준비 실패", kRed};
-        if (s.apoErrors > 0 && s.apoLast != 0) return {L"오류 " + std::to_wstring(s.apoLast), kRed};
-        return {L"정상", kGreen};
+        if (!gApo.alive()) return {L"Idle", kGray};
+        if (!s.apoKnown) return {L"Preparing", kGray};
+        if (s.apoCode == prapo::SlotLoadFailed) return {L"APO load failed", kRed};
+        if (s.apoCode == prapo::SlotPrepareFailed) return {L"APO prepare failed", kRed};
+        if (s.apoErrors > 0 && s.apoLast != 0) return {L"Error " + std::to_wstring(s.apoLast), kRed};
+        return {L"Active", kGreen};
     }
-    if (!s.prepared) return {gEngine.running() ? L"준비 실패" : L"대기", gEngine.running() ? kRed : kGray};
-    if (s.errors > 0 && s.lastStatus != 0) return {L"오류 " + std::to_wstring(s.lastStatus.load()), kRed};
-    if (s.renders == 0) return {L"대기", kGray};
-    return {L"정상", kGreen};
+    if (!s.prepared) return {gEngine.running() ? L"Prepare failed" : L"Idle", gEngine.running() ? kRed : kGray};
+    if (s.errors > 0 && s.lastStatus != 0) return {L"Error " + std::to_wstring(s.lastStatus.load()), kRed};
+    if (s.renders == 0) return {L"Idle", kGray};
+    return {L"Active", kGreen};
 }
 
 void drawChainItem(const DRAWITEMSTRUCT *d) {
     if (d->itemID == (UINT)-1 || d->itemID >= gSlots.size()) return;
     Slot &s = *gSlots[d->itemID];
-    HDC hdc = d->hDC;
     RECT rc = d->rcItem;
-    bool sel = d->itemState & ODS_SELECTED;
-    bool focus = GetFocus() == gList;
-    COLORREF bg = sel ? (focus ? RGB(204, 228, 247) : RGB(229, 238, 245)) : GetSysColor(COLOR_WINDOW);
-    HBRUSH b = CreateSolidBrush(bg);
-    FillRect(hdc, &rc, b);
-    DeleteObject(b);
-    // divider
-    RECT div{rc.left + S(12), rc.bottom - 1, rc.right - S(12), rc.bottom};
-    HBRUSH db = CreateSolidBrush(RGB(232, 232, 235));
-    FillRect(hdc, &div, db);
-    DeleteObject(db);
-    SetBkMode(hdc, TRANSPARENT);
+    int w = rc.right - rc.left, h = rc.bottom - rc.top;
+    HDC mem = CreateCompatibleDC(d->hDC);
+    HBITMAP bmp = CreateCompatibleBitmap(d->hDC, w, h);
+    HGDIOBJ oldBmp = SelectObject(mem, bmp);
+    SetViewportOrgEx(mem, -rc.left, -rc.top, nullptr); // draw in list coordinates
+    blitBg(mem, gList, rc);
+    bool sel = (d->itemState & ODS_SELECTED) && GetFocus() == gList;
     bool dim = s.bypassed || !s.plug;
-
-    // drag handle + index
-    SelectObject(hdc, gFont);
-    SetTextColor(hdc, RGB(170, 170, 175));
-    RECT hr{rc.left + S(10), rc.top, rc.left + S(30), rc.bottom};
-    DrawTextW(hdc, L"≡", -1, &hr, DT_SINGLELINE | DT_VCENTER | DT_CENTER);
+    RowParts p = rowParts(rc);
+    bool marker = gDragging && gInsertAt == (int)d->itemID && gInsertAt != gDragFrom && gInsertAt != gDragFrom + 1;
+    theme::drawRowCard(mem, p.card, sel, false, gDpi);
+    if (marker) { RECT m{p.card.left + S(8), rc.top, p.card.right - S(8), rc.top + S(3)}; HBRUSH b = CreateSolidBrush(theme::kBrass); FillRect(mem, &m, b); DeleteObject(b); }
+    if (gDragging && gInsertAt == (int)gSlots.size() && (int)d->itemID == (int)gSlots.size() - 1 && gDragFrom != (int)gSlots.size() - 1) {
+        RECT m{p.card.left + S(8), rc.bottom - S(5), p.card.right - S(8), rc.bottom - S(2)};
+        HBRUSH b = CreateSolidBrush(theme::kBrass);
+        FillRect(mem, &m, b);
+        DeleteObject(b);
+    }
+    SetBkMode(mem, TRANSPARENT);
+    // grip
+    HBRUSH gb = CreateSolidBrush(theme::rgb(0x8195b4));
+    for (int i = 0; i < 3; ++i) {
+        RECT l{p.grip.left, p.grip.top + S(3) + i * S(5), p.grip.right, p.grip.top + S(5) + i * S(5)};
+        FillRect(mem, &l, gb);
+    }
+    DeleteObject(gb);
     wchar_t num[8];
     swprintf(num, 8, L"%u", d->itemID + 1);
-    RECT nr{rc.left + S(30), rc.top, rc.left + S(52), rc.bottom};
-    SetTextColor(hdc, kGray);
-    DrawTextW(hdc, num, -1, &nr, DT_SINGLELINE | DT_VCENTER | DT_CENTER);
-
-    // VST3 badge
-    RECT badge{rc.left + S(58), rc.top + (rc.bottom - rc.top - S(18)) / 2, rc.left + S(98), 0};
-    badge.bottom = badge.top + S(18);
-    HBRUSH bb = CreateSolidBrush(dim ? RGB(200, 200, 204) : RGB(88, 86, 214));
-    HPEN np = (HPEN)SelectObject(hdc, GetStockObject(NULL_PEN));
-    HGDIOBJ ob = SelectObject(hdc, bb);
-    RoundRect(hdc, badge.left, badge.top, badge.right, badge.bottom, S(6), S(6));
-    SelectObject(hdc, ob);
-    SelectObject(hdc, np);
-    DeleteObject(bb);
-    SelectObject(hdc, gFontSmall);
-    SetTextColor(hdc, RGB(255, 255, 255));
-    DrawTextW(hdc, L"VST3", -1, &badge, DT_SINGLELINE | DT_VCENTER | DT_CENTER);
-
-    // name + vendor
-    int textL = rc.left + S(108), textR = rc.right - toggleWidth() - S(96);
-    RECT name{textL, rc.top + S(5), textR, rc.top + S(25)};
-    SelectObject(hdc, gFontBold);
-    SetTextColor(hdc, dim ? kGray : RGB(25, 25, 28));
-    DrawTextW(hdc, widen(s.name).c_str(), -1, &name, DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS | DT_NOPREFIX);
-    RECT vend{textL, rc.top + S(24), textR, rc.bottom - S(4)};
-    SelectObject(hdc, gFontSmall);
-    SetTextColor(hdc, kGray);
+    theme::drawBrassBadge(mem, p.badge, num, gFontCaps, dim);
+    // name, then the VST3 tag and vendor
+    RECT name{p.text.left, p.card.top + S(9), p.text.right, p.card.top + S(31)};
+    SelectObject(mem, gFontBold);
+    SetTextColor(mem, dim ? theme::rgb(0x7f8ea8) : theme::kInk);
+    DrawTextW(mem, widen(s.name).c_str(), -1, &name, DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS | DT_NOPREFIX);
+    RECT tag{p.text.left, p.card.top + S(33), p.text.left + S(36), p.card.top + S(49)};
+    theme::drawTag(mem, tag, L"VST3", gFontCaps, dim, gDpi);
+    RECT vend{tag.right + S(7), tag.top - S(2), p.text.right, tag.bottom + S(2)};
+    SelectObject(mem, gFontSmall);
+    SetTextColor(mem, dim ? theme::rgb(0x6f7f99) : theme::kInkDim);
     std::wstring sub = widen(s.vendor);
     if (!s.plug && !s.loadError.empty()) sub += L" · " + widen(s.loadError);
     else if (apoMode() && s.apoKnown && !s.apoError.empty()) sub += L" · " + widen(toUtf8(s.apoError));
-    DrawTextW(hdc, sub.c_str(), -1, &vend, DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS | DT_NOPREFIX);
-
-    // status
+    DrawTextW(mem, sub.c_str(), -1, &vend, DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS | DT_NOPREFIX);
+    // status LED + text
     SlotLook look = slotLook(s);
-    RECT st{textR, rc.top, rc.right - toggleWidth() - S(8), rc.bottom};
-    SelectObject(hdc, gFontSmall);
-    SetTextColor(hdc, look.color);
-    DrawTextW(hdc, (L"● " + look.text).c_str(), -1, &st, DT_SINGLELINE | DT_VCENTER | DT_RIGHT);
-
-    // on/off pill
-    int pw = S(44), ph = S(22);
-    RECT pill{rc.right - toggleWidth() + (toggleWidth() - pw) / 2 - S(6), rc.top + (rc.bottom - rc.top - ph) / 2, 0, 0};
-    pill.right = pill.left + pw;
-    pill.bottom = pill.top + ph;
-    bool on = !s.bypassed;
-    HBRUSH pb = CreateSolidBrush(on ? kGreen : RGB(205, 205, 210));
-    ob = SelectObject(hdc, pb);
-    np = (HPEN)SelectObject(hdc, GetStockObject(NULL_PEN));
-    RoundRect(hdc, pill.left, pill.top, pill.right, pill.bottom, ph, ph);
-    HBRUSH knob = (HBRUSH)GetStockObject(WHITE_BRUSH);
-    SelectObject(hdc, knob);
-    int k = ph - S(4);
-    int kx = on ? pill.right - S(2) - k : pill.left + S(2);
-    Ellipse(hdc, kx, pill.top + S(2), kx + k, pill.top + S(2) + k);
-    SelectObject(hdc, ob);
-    SelectObject(hdc, np);
-    DeleteObject(pb);
-
-    // insertion marker while dragging
-    if (gDragging && gInsertAt >= 0) {
-        HBRUSH ib = CreateSolidBrush(kOrange);
-        if ((int)d->itemID == gInsertAt) { RECT m{rc.left + S(6), rc.top, rc.right - S(6), rc.top + S(3)}; FillRect(hdc, &m, ib); }
-        if ((int)d->itemID == (int)gSlots.size() - 1 && gInsertAt == (int)gSlots.size()) {
-            RECT m{rc.left + S(6), rc.bottom - S(3), rc.right - S(6), rc.bottom};
-            FillRect(hdc, &m, ib);
-        }
-        DeleteObject(ib);
-    }
+    int cy = (p.status.top + p.status.bottom) / 2;
+    theme::drawLed(mem, p.status.left + S(5), cy, S(8), look.color, look.color != theme::kLedIdle);
+    RECT st{p.status.left + S(15), p.status.top, p.status.right, p.status.bottom};
+    SelectObject(mem, gFontSmall);
+    SetTextColor(mem, theme::kInkDim);
+    DrawTextW(mem, look.text.c_str(), -1, &st, DT_SINGLELINE | DT_VCENTER | DT_LEFT | DT_END_ELLIPSIS);
+    // row buttons
+    theme::drawButton(mem, p.in, L"IN", gFontCaps, !s.bypassed, false, false, gDpi);
+    theme::drawButton(mem, p.edit, L"EDIT", gFontCaps, false, false, false, gDpi);
+    int i = (int)d->itemID, n = (int)gSlots.size();
+    theme::drawGlyph(mem, p.up, theme::Glyph::Up, i == 0 ? theme::rgb(0x4d6283) : theme::kInkDim, gDpi);
+    theme::drawGlyph(mem, p.down, theme::Glyph::Down, i == n - 1 ? theme::rgb(0x4d6283) : theme::kInkDim, gDpi);
+    theme::drawGlyph(mem, p.close, theme::Glyph::Close, theme::kInkDim, gDpi);
+    SetViewportOrgEx(mem, 0, 0, nullptr);
+    BitBlt(d->hDC, rc.left, rc.top, w, h, mem, 0, 0, SRCCOPY);
+    SelectObject(mem, oldBmp);
+    DeleteObject(bmp);
+    DeleteDC(mem);
 }
 
 // ---------------------------------------------------------------- plugin browser
@@ -900,10 +965,10 @@ void browserStatus(const std::wstring &t) {
 
 void browserIdleStatus() {
     wchar_t b[256];
-    swprintf(b, 256, L"VST3 플러그인 %zu개", gScanner.plugins.size());
+    swprintf(b, 256, L"%zu VST3 plug-ins", gScanner.plugins.size());
     std::wstring t = b;
-    if (!gScanner.failed.empty()) t += L" · 스캔 실패 " + std::to_wstring(gScanner.failed.size()) + L"개";
-    if (gScanner.plugins.empty()) t = L"VST3 플러그인을 찾지 못했어요 (C:\\Program Files\\Common Files\\VST3)";
+    if (!gScanner.failed.empty()) t += L" · " + std::to_wstring(gScanner.failed.size()) + L" failed to scan";
+    if (gScanner.plugins.empty()) t = L"No VST3 plug-ins found (C:\\Program Files\\Common Files\\VST3)";
     browserStatus(t);
 }
 
@@ -943,13 +1008,13 @@ LRESULT CALLBACK BrowserProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         case WM_CREATE: {
             gBrowser = hwnd;
             gBSearch = CreateWindowExW(0, L"EDIT", L"", WS_CHILD | WS_VISIBLE | WS_BORDER | ES_AUTOHSCROLL | WS_TABSTOP, 0, 0, 0, 0, hwnd, (HMENU)ID_B_SEARCH, gInst, nullptr);
-            SendMessageW(gBSearch, EM_SETCUEBANNER, TRUE, (LPARAM)L"검색 (이름, 제조사, 분류)");
+            SendMessageW(gBSearch, EM_SETCUEBANNER, TRUE, (LPARAM)L"Search (name, vendor, category)");
             gSearchOrig = (WNDPROC)SetWindowLongPtrW(gBSearch, GWLP_WNDPROC, (LONG_PTR)SearchProc);
             gBList = CreateWindowExW(0, WC_LISTVIEWW, L"", WS_CHILD | WS_VISIBLE | WS_BORDER | LVS_REPORT | LVS_SINGLESEL | LVS_SHOWSELALWAYS | WS_TABSTOP,
                                      0, 0, 0, 0, hwnd, (HMENU)ID_B_LIST, gInst, nullptr);
             ListView_SetExtendedListViewStyle(gBList, LVS_EX_FULLROWSELECT | LVS_EX_DOUBLEBUFFER);
             SetWindowTheme(gBList, L"Explorer", nullptr);
-            const wchar_t *cols[3] = {L"이름", L"제조사", L"분류"};
+            const wchar_t *cols[3] = {L"Name", L"Vendor", L"Category"};
             for (int i = 0; i < 3; ++i) {
                 LVCOLUMNW c{};
                 c.mask = LVCF_TEXT | LVCF_WIDTH;
@@ -958,13 +1023,13 @@ LRESULT CALLBACK BrowserProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 ListView_InsertColumn(gBList, i, &c);
             }
             gBStatus = CreateWindowExW(0, L"STATIC", L"", WS_CHILD | WS_VISIBLE | SS_CENTERIMAGE | SS_ENDELLIPSIS, 0, 0, 0, 0, hwnd, (HMENU)ID_B_STATUS, gInst, nullptr);
-            gBRescan = CreateWindowExW(0, L"BUTTON", L"다시 스캔", WS_CHILD | WS_VISIBLE | WS_TABSTOP, 0, 0, 0, 0, hwnd, (HMENU)ID_B_RESCAN, gInst, nullptr);
-            gBAdd = CreateWindowExW(0, L"BUTTON", L"추가", WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_DEFPUSHBUTTON, 0, 0, 0, 0, hwnd, (HMENU)ID_B_ADD, gInst, nullptr);
-            gBClose = CreateWindowExW(0, L"BUTTON", L"닫기", WS_CHILD | WS_VISIBLE | WS_TABSTOP, 0, 0, 0, 0, hwnd, (HMENU)ID_B_CLOSE, gInst, nullptr);
+            gBRescan = CreateWindowExW(0, L"BUTTON", L"Rescan", WS_CHILD | WS_VISIBLE | WS_TABSTOP, 0, 0, 0, 0, hwnd, (HMENU)ID_B_RESCAN, gInst, nullptr);
+            gBAdd = CreateWindowExW(0, L"BUTTON", L"Add", WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_DEFPUSHBUTTON, 0, 0, 0, 0, hwnd, (HMENU)ID_B_ADD, gInst, nullptr);
+            gBClose = CreateWindowExW(0, L"BUTTON", L"Close", WS_CHILD | WS_VISIBLE | WS_TABSTOP, 0, 0, 0, 0, hwnd, (HMENU)ID_B_CLOSE, gInst, nullptr);
             for (HWND c : {gBSearch, gBList, gBStatus, gBRescan, gBAdd, gBClose}) SendMessageW(c, WM_SETFONT, (WPARAM)gFont, TRUE);
             layoutBrowser();
             fillBrowser();
-            if (gScanner.scanning()) browserStatus(L"플러그인 스캔 중…");
+            if (gScanner.scanning()) browserStatus(L"Scanning plug-ins…");
             else browserIdleStatus();
             SetFocus(gBSearch);
             return 0;
@@ -981,7 +1046,7 @@ LRESULT CALLBACK BrowserProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 case ID_B_ADD: addFromBrowser(); return 0;
                 case ID_B_RESCAN:
                     gScanner.start(gMain, WM_SCAN, true);
-                    browserStatus(L"플러그인 스캔 중…");
+                    browserStatus(L"Scanning plug-ins…");
                     return 0;
                 case IDOK: addFromBrowser(); return 0;
                 case IDCANCEL:
@@ -1007,84 +1072,134 @@ void openBrowser() {
     if (gBrowser) { SetForegroundWindow(gBrowser); return; }
     RECT mr;
     GetWindowRect(gMain, &mr);
-    CreateWindowExW(0, L"PRBrowser", L"플러그인 추가", WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN, mr.left + S(40), mr.top + S(60),
+    CreateWindowExW(0, L"PRBrowser", L"Add Plug-in", WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN, mr.left + S(40), mr.top + S(60),
                     S(620), S(520), gMain, nullptr, gInst, nullptr);
     ShowWindow(gBrowser, SW_SHOW);
 }
 
 // ---------------------------------------------------------------- main window
 void createFonts() {
-    for (HFONT f : {gFont, gFontBold, gFontSmall, gFontBig})
+    for (HFONT f : {gFont, gFontBold, gFontSmall, gFontBig, gFontTitle, gFontLogo, gFontCaps})
         if (f) DeleteObject(f);
     auto mk = [](int pt, int weight) {
         return CreateFontW(-MulDiv(pt, gDpi, 72), 0, 0, 0, weight, 0, 0, 0, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, L"Segoe UI");
     };
-    gFont = mk(9, FW_NORMAL);
-    gFontBold = mk(10, FW_SEMIBOLD);
-    gFontSmall = mk(8, FW_NORMAL);
+    gFont = mk(10, FW_NORMAL);
+    gFontBold = mk(11, FW_SEMIBOLD);
+    gFontSmall = mk(9, FW_NORMAL);
     gFontBig = mk(10, FW_BOLD);
+    gFontTitle = mk(11, FW_BOLD);
+    gFontLogo = mk(17, FW_HEAVY);
+    gFontCaps = mk(9, FW_BOLD);
 }
 
 void applyFonts() {
-    for (HWND c : {gModeLabel, gModeCombo, gStatus, gSrcLabel, gSrcCombo, gOutLabel, gOutCombo, gGainLabel, gBanner, gEmpty, gBtnAdd, gBtnEdit, gBtnToggle, gBtnUp, gBtnDown, gBtnRemove})
+    for (HWND c : {gModeCombo, gSrcCombo, gOutCombo}) {
         SendMessageW(c, WM_SETFONT, (WPARAM)gFont, TRUE);
-    SendMessageW(gBypassBtn, WM_SETFONT, (WPARAM)gFontBig, TRUE);
+        SendMessageW(c, CB_SETITEMHEIGHT, (WPARAM)-1, S(26));
+        SendMessageW(c, CB_SETITEMHEIGHT, 0, S(26));
+    }
     SendMessageW(gList, LB_SETITEMHEIGHT, 0, itemHeight());
 }
 
+/// Rebuilds the cached face for the current size and layout.
+void rebuildFace(int w, int h) {
+    if (w <= 0 || h <= 0) return;
+    HDC screen = GetDC(gMain);
+    if (!gBgDC) gBgDC = CreateCompatibleDC(screen);
+    if (gBgBmp) { SelectObject(gBgDC, gBgOld); DeleteObject(gBgBmp); }
+    gBgBmp = CreateCompatibleBitmap(screen, w, h);
+    gBgOld = SelectObject(gBgDC, gBgBmp);
+    ReleaseDC(gMain, screen);
+    gFace.scale96 = gDpi;
+    gFace.plaqueH = S(32);
+    gFace.chainHint = L"System audio → top to bottom → Output";
+    theme::paintFace(gBgDC, w, h, gFace, gFontTitle, gFontSmall, gFontLogo, gFont);
+    // the "Gain" caption over the knob
+    RECT g{gFace.output.left, 0, gFace.output.right, 0};
+    RECT kr;
+    GetWindowRect(gGain, &kr);
+    MapWindowPoints(nullptr, gMain, (POINT *)&kr, 2);
+    g.top = kr.top - S(22);
+    g.bottom = kr.top - S(2);
+    SetBkMode(gBgDC, TRANSPARENT);
+    SetTextColor(gBgDC, theme::kInk);
+    SelectObject(gBgDC, gFontTitle);
+    DrawTextW(gBgDC, L"Gain", -1, &g, DT_SINGLELINE | DT_CENTER | DT_VCENTER);
+}
+
 void layoutMain(int w, int h) {
-    int m = S(14);
-    MoveWindow(gBypassBtn, m, m, S(120), S(36), TRUE);
-    MoveWindow(gStatus, m + S(134), m, w - 2 * m - S(134), S(36), TRUE);
-    int y = m + S(48), lw = S(118);
-    MoveWindow(gModeLabel, m, y, lw, S(26), TRUE);
-    MoveWindow(gModeCombo, m + lw, y, w - 2 * m - lw, S(300), TRUE);
-    y += S(32);
+    if (w <= 0 || h <= 0) return;
+    int m = S(22);
     bool cable = !apoMode();
+    // top band: BYPASS · 처리 방식 [combo] · status / 적용 장치 [combo] (+ 시스템 소리 장치 [combo] in cable mode)
+    int y1 = S(14), y2 = S(56), ch = S(32);
+    MoveWindow(gBypassBtn, m, y1, S(110), ch, TRUE);
+    int lx = m + S(128);
+    MoveWindow(gModeLabel, lx, y1, S(76), ch, TRUE);
+    MoveWindow(gModeCombo, lx + S(80), y1 + S(2), S(280), S(300), TRUE);
+    int sx = lx + S(80) + S(280) + S(16);
+    MoveWindow(gStatus, sx, y1, std::max(S(40), w - m - sx), ch, TRUE);
+    int labelW = S(96);
+    MoveWindow(gOutLabel, m, y2, labelW, ch, TRUE);
     ShowWindow(gSrcLabel, cable ? SW_SHOW : SW_HIDE);
     ShowWindow(gSrcCombo, cable ? SW_SHOW : SW_HIDE);
     if (cable) {
-        MoveWindow(gSrcLabel, m, y, lw, S(26), TRUE);
-        MoveWindow(gSrcCombo, m + lw, y, w - 2 * m - lw, S(300), TRUE);
-        y += S(32);
+        int avail = w - 2 * m - labelW - S(20) - S(120);
+        int cw = std::max(S(160), avail / 2);
+        MoveWindow(gOutCombo, m + labelW, y2 + S(2), cw, S(300), TRUE);
+        int x2 = m + labelW + cw + S(20);
+        MoveWindow(gSrcLabel, x2, y2, S(120), ch, TRUE);
+        MoveWindow(gSrcCombo, x2 + S(120), y2 + S(2), std::max(S(160), w - m - x2 - S(120)), S(300), TRUE);
+    } else {
+        MoveWindow(gOutCombo, m + labelW, y2 + S(2), std::min(S(420), w - 2 * m - labelW), S(300), TRUE);
     }
-    SetWindowTextW(gOutLabel, cable ? L"출력 장치" : L"적용 장치");
-    MoveWindow(gOutLabel, m, y, lw, S(26), TRUE);
-    MoveWindow(gOutCombo, m + lw, y, w - 2 * m - lw, S(300), TRUE);
-    y += S(40);
-    int gw = S(210);
-    MoveWindow(gMeter, m, y, w - 3 * m - gw, S(38), TRUE);
-    MoveWindow(gGainLabel, w - m - gw, y - S(2), gw, S(18), TRUE);
-    MoveWindow(gGain, w - m - gw, y + S(16), gw, S(26), TRUE);
-    y += S(50);
+    SetWindowTextW(gOutLabel, cable ? L"OUTPUT" : L"APPLY TO");
+    InvalidateRect(gOutLabel, nullptr, FALSE);
+    gFace.top = RECT{0, 0, w, S(100)};
+    int y = S(112);
     if (!gBannerText.empty()) {
-        MoveWindow(gBanner, m, y, w - 2 * m, S(46), TRUE);
-        y += S(54);
+        MoveWindow(gBanner, m, y, w - 2 * m, S(52), TRUE);
+        y += S(62);
     }
-    int bh = S(32), by = h - m - bh;
-    MoveWindow(gList, m, y, w - 2 * m, by - S(10) - y, TRUE);
-    MoveWindow(gEmpty, m + S(20), y + S(40), w - 2 * m - S(40), S(60), TRUE);
-    int x = m;
-    auto btn = [&](HWND b, int bw) { MoveWindow(b, x, by, bw, bh, TRUE); x += bw + S(6); };
-    btn(gBtnAdd, S(120));
-    btn(gBtnEdit, S(70));
-    btn(gBtnToggle, S(84));
-    x = w - m - S(70) * 2 - S(66) - S(12);
-    btn(gBtnUp, S(70));
-    btn(gBtnDown, S(70));
-    btn(gBtnRemove, S(66));
+    int footH = S(50);
+    gFace.footer = RECT{0, h - footH, w, h};
+    int bodyBottom = h - footH - S(14);
+    int outW = S(210);
+    gFace.output = RECT{w - m - outW, y, w - m, bodyBottom};
+    gFace.chain = RECT{m, y, gFace.output.left - S(14), bodyBottom};
+    // chain module: plaque, list, add button
+    RECT c = gFace.chain;
+    int listTop = c.top + S(12) + S(32) + S(12);
+    int addH = S(44);
+    MoveWindow(gList, c.left + S(12), listTop, c.right - c.left - S(24), std::max(S(40), (int)c.bottom - S(12) - addH - S(8) - listTop), TRUE);
+    MoveWindow(gBtnAdd, c.left + S(14), c.bottom - S(12) - addH, c.right - c.left - S(28), addH, TRUE);
+    // output module: plaque, "Gain", knob, value, meters
+    RECT o = gFace.output;
+    int kd = S(92);
+    int ky = o.top + S(12) + S(32) + S(36);
+    MoveWindow(gGain, (o.left + o.right - kd) / 2, ky, kd, kd, TRUE);
+    MoveWindow(gGainLabel, o.left + S(12), ky + kd + S(2), o.right - o.left - S(24), S(22), TRUE);
+    int my = ky + kd + S(34);
+    int mw = S(150);
+    MoveWindow(gMeter, (o.left + o.right - mw) / 2, my, mw, std::max(S(80), (int)o.bottom - S(14) - my), TRUE);
+    rebuildFace(w, h);
+    InvalidateRect(gMain, nullptr, FALSE);
+    for (HWND hc = GetWindow(gMain, GW_CHILD); hc; hc = GetWindow(hc, GW_HWNDNEXT)) InvalidateRect(hc, nullptr, TRUE);
 }
 
 void setGainLabel() {
     wchar_t b[64];
-    swprintf(b, 64, L"마스터 볼륨  %+.1f dB", gGainDb);
+    swprintf(b, 64, L"%+.1f dB", gGainDb);
     SetWindowTextW(gGainLabel, b);
+    InvalidateRect(gGainLabel, nullptr, FALSE);
 }
 
 void toggleBypass() {
     gEngine.bypassAll = !gEngine.bypassAll;
     if (apoMode()) gApo.setBypass(gEngine.bypassAll);
-    InvalidateRect(gBypassBtn, nullptr, TRUE);
+    InvalidateRect(gBypassBtn, nullptr, FALSE);
+    updateStatus();
     saveSettings();
 }
 
@@ -1175,52 +1290,130 @@ void showAbout(HWND owner) {
     dialog.hwndParent = owner;
     dialog.dwFlags = TDF_ENABLE_HYPERLINKS | TDF_ALLOW_DIALOG_CANCELLATION;
     dialog.dwCommonButtons = TDCBF_CLOSE_BUTTON;
-    dialog.pszWindowTitle = L"dk PLUG-IN-RACK 정보";
+    dialog.pszWindowTitle = L"About dk PLUG-IN-RACK";
     dialog.pszMainInstruction = productName;
-    dialog.pszContent = L"제작 · Producer dk\n오디오 리뷰와 음악 제작 이야기\n<a href=\"youtube\">Producer dk YouTube</a>";
+    dialog.pszContent = L"Made by Producer dk\nAudio reviews and music production\n<a href=\"youtube\">Producer dk YouTube</a>";
     dialog.pfCallback = aboutLinkClicked;
     TaskDialogIndirect(&dialog, nullptr, nullptr, nullptr);
+}
+
+/// Combo boxes: the closed field is a dark well, the drop-down rows dark with a brass selection.
+void drawComboItem(const DRAWITEMSTRUCT *d) {
+    RECT r = d->rcItem;
+    bool field = d->itemState & ODS_COMBOBOXEDIT;
+    bool sel = (d->itemState & ODS_SELECTED) && !field;
+    HBRUSH bg = CreateSolidBrush(field ? theme::kWell : (sel ? theme::rgb(0x23477d) : theme::kListBg));
+    FillRect(d->hDC, &r, bg);
+    DeleteObject(bg);
+    if (d->itemID == (UINT)-1) return;
+    wchar_t t[512] = {0};
+    if (SendMessageW(d->hwndItem, CB_GETLBTEXTLEN, d->itemID, 0) < 511) SendMessageW(d->hwndItem, CB_GETLBTEXT, d->itemID, (LPARAM)t);
+    SetBkMode(d->hDC, TRANSPARENT);
+    SetTextColor(d->hDC, sel ? theme::kBrassHi : theme::kInk);
+    SelectObject(d->hDC, gFont);
+    RECT tr{r.left + S(8), r.top, r.right - S(4), r.bottom};
+    DrawTextW(d->hDC, t, -1, &tr, DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS | DT_NOPREFIX);
+}
+
+/// Owner-drawn statics: labels (brass), status (LED + text), gain value, warning banner.
+void drawStatic(const DRAWITEMSTRUCT *d) {
+    RECT r = d->rcItem;
+    HDC mem = CreateCompatibleDC(d->hDC);
+    HBITMAP bmp = CreateCompatibleBitmap(d->hDC, std::max(1, (int)r.right), std::max(1, (int)r.bottom));
+    HGDIOBJ old = SelectObject(mem, bmp);
+    blitBg(mem, d->hwndItem, r);
+    wchar_t t[1024] = {0};
+    GetWindowTextW(d->hwndItem, t, 1024);
+    SetBkMode(mem, TRANSPARENT);
+    HWND h = d->hwndItem;
+    if (h == gStatus) {
+        std::wstring s = t;
+        bool active = statusActive();
+        COLORREF led = s.rfind(L"⚠", 0) == 0 ? theme::kLedError
+                     : !active                ? theme::kLedIdle
+                     : gEngine.bypassAll      ? theme::kLedWarn
+                                              : theme::kLedOn;
+        if (!s.empty() && (s[0] == L'●' || s[0] == L'○' || s[0] == L'⚠')) s = s.substr(1);
+        while (!s.empty() && s[0] == L' ') s = s.substr(1);
+        if (gEngine.bypassAll && active) s = L"Bypassed · " + s;
+        SelectObject(mem, gFontSmall);
+        SIZE sz{};
+        GetTextExtentPoint32W(mem, s.c_str(), (int)s.size(), &sz);
+        int tw = std::min<int>(sz.cx, r.right - S(20));
+        RECT tr{r.right - tw, r.top, r.right, r.bottom};
+        SetTextColor(mem, theme::kInkDim);
+        DrawTextW(mem, s.c_str(), -1, &tr, DT_SINGLELINE | DT_VCENTER | DT_RIGHT | DT_END_ELLIPSIS | DT_NOPREFIX);
+        theme::drawLed(mem, tr.left - S(10), (r.top + r.bottom) / 2, S(9), led, led != theme::kLedIdle);
+    } else if (h == gGainLabel) {
+        SelectObject(mem, gFont);
+        SetTextColor(mem, theme::kInk);
+        DrawTextW(mem, t, -1, &r, DT_SINGLELINE | DT_CENTER | DT_VCENTER);
+    } else if (h == gBanner) {
+        HBRUSH b = CreateSolidBrush(theme::rgb(0x3a2a10));
+        HPEN pen = CreatePen(PS_SOLID, 1, theme::kBrass);
+        HGDIOBJ ob = SelectObject(mem, b), op = SelectObject(mem, pen);
+        RoundRect(mem, r.left, r.top, r.right, r.bottom, S(12), S(12));
+        SelectObject(mem, ob);
+        SelectObject(mem, op);
+        DeleteObject(b);
+        DeleteObject(pen);
+        RECT tr{r.left + S(14), r.top + S(6), r.right - S(14), r.bottom - S(6)};
+        SelectObject(mem, gFontSmall);
+        SetTextColor(mem, theme::kBrassHi);
+        RECT calc = tr;
+        DrawTextW(mem, t, -1, &calc, DT_WORDBREAK | DT_CALCRECT | DT_NOPREFIX);
+        int off = std::max(0, (int)((tr.bottom - tr.top) - (calc.bottom - calc.top)) / 2);
+        tr.top += off;
+        DrawTextW(mem, t, -1, &tr, DT_WORDBREAK | DT_END_ELLIPSIS | DT_NOPREFIX);
+    } else { // brass caption labels
+        SelectObject(mem, gFontCaps);
+        SetTextColor(mem, theme::kBrass);
+        DrawTextW(mem, t, -1, &r, DT_SINGLELINE | DT_VCENTER | DT_LEFT | DT_NOPREFIX);
+    }
+    BitBlt(d->hDC, 0, 0, r.right, r.bottom, mem, 0, 0, SRCCOPY);
+    SelectObject(mem, old);
+    DeleteObject(bmp);
+    DeleteDC(mem);
 }
 
 LRESULT CALLBACK MainProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     switch (msg) {
         case WM_CREATE: {
             gMain = hwnd;
-            HMENU menu = CreateMenu();
-            HMENU help = CreatePopupMenu();
-            AppendMenuW(help, MF_STRING, ID_ABOUT, L"dk PLUG-IN-RACK 정보");
-            AppendMenuW(menu, MF_POPUP, (UINT_PTR)help, L"도움말");
-            SetMenu(hwnd, menu);
             gDpi = GetDpiForWindow(hwnd);
             createFonts();
             auto mk = [&](const wchar_t *cls, const wchar_t *text, DWORD style, int id) {
                 return CreateWindowExW(0, cls, text, WS_CHILD | WS_VISIBLE | style, 0, 0, 0, 0, hwnd, (HMENU)(INT_PTR)id, gInst, nullptr);
             };
             gBypassBtn = mk(L"BUTTON", L"BYPASS", BS_OWNERDRAW | WS_TABSTOP, ID_BYPASS);
-            gStatus = mk(L"STATIC", L"", SS_CENTERIMAGE | SS_ENDELLIPSIS, 0);
-            gModeLabel = mk(L"STATIC", L"처리 방식", SS_CENTERIMAGE, 0);
-            gModeCombo = mk(WC_COMBOBOXW, L"", CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP, ID_MODE);
-            gSrcLabel = mk(L"STATIC", L"시스템 소리 장치", SS_CENTERIMAGE, 0);
-            gSrcCombo = mk(WC_COMBOBOXW, L"", CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP, ID_SRC);
-            gOutLabel = mk(L"STATIC", L"출력 장치", SS_CENTERIMAGE, 0);
-            gOutCombo = mk(WC_COMBOBOXW, L"", CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP, ID_OUT);
+            gStatus = mk(L"STATIC", L"", SS_OWNERDRAW, 0);
+            gModeLabel = mk(L"STATIC", L"MODE", SS_OWNERDRAW, 0);
+            const DWORD comboStyle = CBS_DROPDOWNLIST | CBS_OWNERDRAWFIXED | CBS_HASSTRINGS | WS_VSCROLL | WS_TABSTOP;
+            gModeCombo = mk(WC_COMBOBOXW, L"", comboStyle, ID_MODE);
+            gSrcLabel = mk(L"STATIC", L"SOURCE", SS_OWNERDRAW, 0);
+            gSrcCombo = mk(WC_COMBOBOXW, L"", comboStyle, ID_SRC);
+            gOutLabel = mk(L"STATIC", L"OUTPUT", SS_OWNERDRAW, 0);
+            gOutCombo = mk(WC_COMBOBOXW, L"", comboStyle, ID_OUT);
+            for (HWND c : {gModeCombo, gSrcCombo, gOutCombo}) SetWindowTheme(c, L"DarkMode_CFD", nullptr);
             gMeter = mk(L"PRMeter", L"", 0, 0);
-            gGainLabel = mk(L"STATIC", L"", SS_RIGHT, 0);
-            gGain = mk(TRACKBAR_CLASSW, L"", TBS_HORZ | TBS_NOTICKS | WS_TABSTOP, ID_GAIN);
-            SendMessageW(gGain, TBM_SETRANGE, TRUE, MAKELPARAM(0, 84)); // -30..+12 dB in 0.5 dB steps
-            SendMessageW(gGain, TBM_SETPOS, TRUE, (LPARAM)std::lround((gGainDb + 30) * 2));
-            gBanner = mk(L"STATIC", L"", SS_NOTIFY | SS_LEFT, ID_BANNER);
+            gGainLabel = mk(L"STATIC", L"", SS_OWNERDRAW, 0);
+            gGain = mk(L"PRKnob", L"", WS_TABSTOP, ID_GAIN);
+            gBanner = mk(L"STATIC", L"", SS_NOTIFY | SS_OWNERDRAW, ID_BANNER);
             ShowWindow(gBanner, SW_HIDE);
-            gList = CreateWindowExW(0, L"LISTBOX", L"", WS_CHILD | WS_VISIBLE | WS_VSCROLL | WS_BORDER | WS_TABSTOP | LBS_OWNERDRAWFIXED | LBS_NOTIFY |
+            gList = CreateWindowExW(0, L"LISTBOX", L"", WS_CHILD | WS_VISIBLE | WS_VSCROLL | WS_TABSTOP | LBS_OWNERDRAWFIXED | LBS_NOTIFY |
                                     LBS_NOINTEGRALHEIGHT | LBS_WANTKEYBOARDINPUT, 0, 0, 0, 0, hwnd, (HMENU)ID_LIST, gInst, nullptr);
+            SetWindowTheme(gList, L"DarkMode_Explorer", nullptr); // dark scroll bar
             SetWindowSubclass(gList, ListSubclass, 1, 0);
-            gEmpty = mk(L"STATIC", L"아직 플러그인이 없어요. 아래 \"플러그인 추가\"를 눌러 체인을 만드세요.\n순서는 드래그해서 바꿀 수 있어요.", SS_CENTER, 0);
-            gBtnAdd = mk(L"BUTTON", L"＋ 플러그인 추가", WS_TABSTOP, ID_ADD);
-            gBtnEdit = mk(L"BUTTON", L"편집", WS_TABSTOP, ID_EDIT);
-            gBtnToggle = mk(L"BUTTON", L"켜기/끄기", WS_TABSTOP, ID_TOGGLE);
-            gBtnUp = mk(L"BUTTON", L"▲ 위로", WS_TABSTOP, ID_UP);
-            gBtnDown = mk(L"BUTTON", L"▼ 아래로", WS_TABSTOP, ID_DOWN);
-            gBtnRemove = mk(L"BUTTON", L"제거", WS_TABSTOP, ID_REMOVE);
+            gEmpty = mk(L"STATIC", L"", 0, 0);
+            ShowWindow(gEmpty, SW_HIDE);
+            gBtnAdd = mk(L"BUTTON", L"Add Plug-in", BS_OWNERDRAW | WS_TABSTOP, ID_ADD);
+            // row actions live in each row now; these stay as (hidden) command targets
+            gBtnEdit = mk(L"BUTTON", L"Edit", 0, ID_EDIT);
+            gBtnToggle = mk(L"BUTTON", L"On/Off", 0, ID_TOGGLE);
+            gBtnUp = mk(L"BUTTON", L"Move up", 0, ID_UP);
+            gBtnDown = mk(L"BUTTON", L"Move down", 0, ID_DOWN);
+            gBtnRemove = mk(L"BUTTON", L"Remove", 0, ID_REMOVE);
+            for (HWND b : {gBtnEdit, gBtnToggle, gBtnUp, gBtnDown, gBtnRemove}) ShowWindow(b, SW_HIDE);
             applyFonts();
             setGainLabel();
             return 0;
@@ -1229,7 +1422,7 @@ LRESULT CALLBACK MainProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             layoutMain(LOWORD(lp), HIWORD(lp));
             return 0;
         case WM_GETMINMAXINFO:
-            ((MINMAXINFO *)lp)->ptMinTrackSize = {S(600), S(480)};
+            ((MINMAXINFO *)lp)->ptMinTrackSize = {S(820), S(600)};
             return 0;
         case WM_DPICHANGED: {
             gDpi = HIWORD(wp);
@@ -1239,54 +1432,68 @@ LRESULT CALLBACK MainProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             SetWindowPos(hwnd, nullptr, r->left, r->top, r->right - r->left, r->bottom - r->top, SWP_NOZORDER | SWP_NOACTIVATE);
             return 0;
         }
-        case WM_MEASUREITEM:
-            ((MEASUREITEMSTRUCT *)lp)->itemHeight = itemHeight();
+        case WM_MEASUREITEM: {
+            auto *mi = (MEASUREITEMSTRUCT *)lp;
+            mi->itemHeight = mi->CtlType == ODT_COMBOBOX ? S(26) : itemHeight();
             return TRUE;
+        }
+        case WM_ERASEBKGND:
+            return 1;
+        case WM_PAINT: {
+            PAINTSTRUCT ps;
+            HDC dc = BeginPaint(hwnd, &ps);
+            if (gBgDC) BitBlt(dc, ps.rcPaint.left, ps.rcPaint.top, ps.rcPaint.right - ps.rcPaint.left, ps.rcPaint.bottom - ps.rcPaint.top, gBgDC,
+                              ps.rcPaint.left, ps.rcPaint.top, SRCCOPY);
+            EndPaint(hwnd, &ps);
+            return 0;
+        }
+        case WM_SETCURSOR:
+            if ((HWND)wp == hwnd && LOWORD(lp) == HTCLIENT) {
+                POINT pt;
+                GetCursorPos(&pt);
+                ScreenToClient(hwnd, &pt);
+                if (PtInRect(&gFace.youtube, pt) || PtInRect(&gFace.brand, pt)) { SetCursor(LoadCursorW(nullptr, IDC_HAND)); return TRUE; }
+            }
+            break;
+        case WM_LBUTTONUP: {
+            POINT pt{GET_X_LPARAM(lp), GET_Y_LPARAM(lp)};
+            if (PtInRect(&gFace.youtube, pt)) ShellExecuteW(hwnd, L"open", producerYouTube, nullptr, nullptr, SW_SHOWNORMAL);
+            else if (PtInRect(&gFace.brand, pt)) showAbout(hwnd);
+            return 0;
+        }
         case WM_DRAWITEM: {
             auto *d = (DRAWITEMSTRUCT *)lp;
             if (d->CtlID == ID_LIST) { drawChainItem(d); return TRUE; }
-            if (d->CtlID == ID_BYPASS) {
-                bool on = gEngine.bypassAll;
-                bool pressed = d->itemState & ODS_SELECTED;
+            if (d->CtlType == ODT_COMBOBOX) { drawComboItem(d); return TRUE; }
+            if (d->CtlType == ODT_STATIC) { drawStatic(d); return TRUE; }
+            if (d->CtlID == ID_BYPASS || d->CtlID == ID_ADD) {
                 RECT r = d->rcItem;
-                HBRUSH bg = CreateSolidBrush(on ? (pressed ? RGB(230, 130, 0) : kOrange) : (pressed ? RGB(215, 215, 220) : RGB(236, 236, 240)));
-                HGDIOBJ ob = SelectObject(d->hDC, bg);
-                HGDIOBJ op = SelectObject(d->hDC, GetStockObject(NULL_PEN));
-                RoundRect(d->hDC, r.left, r.top, r.right + 1, r.bottom + 1, S(10), S(10));
-                SelectObject(d->hDC, op);
-                SelectObject(d->hDC, ob);
-                DeleteObject(bg);
-                SetBkMode(d->hDC, TRANSPARENT);
-                SetTextColor(d->hDC, on ? RGB(255, 255, 255) : RGB(60, 60, 66));
-                SelectObject(d->hDC, gFontBig);
-                DrawTextW(d->hDC, on ? L"BYPASS 켜짐" : L"BYPASS", -1, &r, DT_SINGLELINE | DT_VCENTER | DT_CENTER);
-                if (d->itemState & ODS_FOCUS) { InflateRect(&r, -S(3), -S(3)); DrawFocusRect(d->hDC, &r); }
+                HDC mem = CreateCompatibleDC(d->hDC);
+                HBITMAP bmp = CreateCompatibleBitmap(d->hDC, r.right, r.bottom);
+                HGDIOBJ old = SelectObject(mem, bmp);
+                blitBg(mem, d->hwndItem, r);
+                bool pressed = d->itemState & ODS_SELECTED;
+                if (d->CtlID == ID_BYPASS)
+                    theme::drawButton(mem, r, L"BYPASS", gFontBig, true, gEngine.bypassAll, pressed, gDpi);
+                else
+                    theme::drawAddButton(mem, r, L"Add Plug-in", gFontBold, pressed, gDpi);
+                if ((d->itemState & ODS_FOCUS) && !(d->itemState & ODS_NOFOCUSRECT)) {
+                    RECT f = r;
+                    InflateRect(&f, -S(4), -S(4));
+                    DrawFocusRect(mem, &f);
+                }
+                BitBlt(d->hDC, 0, 0, r.right, r.bottom, mem, 0, 0, SRCCOPY);
+                SelectObject(mem, old);
+                DeleteObject(bmp);
+                DeleteDC(mem);
                 return TRUE;
             }
             break;
         }
-        case WM_CTLCOLORSTATIC: {
-            HDC dc = (HDC)wp;
-            if ((HWND)lp == gBanner) {
-                static HBRUSH warn = CreateSolidBrush(RGB(255, 243, 224));
-                SetBkColor(dc, RGB(255, 243, 224));
-                SetTextColor(dc, RGB(120, 60, 0));
-                return (LRESULT)warn;
-            }
-            if ((HWND)lp == gStatus) SetTextColor(dc, statusActive() ? kGreen : kGray);
-            if ((HWND)lp == gEmpty) SetTextColor(dc, kGray);
-            SetBkColor(dc, GetSysColor(COLOR_WINDOW));
-            return (LRESULT)GetSysColorBrush(COLOR_WINDOW);
+        case WM_CTLCOLORLISTBOX: { // combo drop-down lists
+            static HBRUSH dark = CreateSolidBrush(theme::kListBg);
+            return (LRESULT)dark;
         }
-        case WM_HSCROLL:
-            if ((HWND)lp == gGain) {
-                gGainDb = (float)SendMessageW(gGain, TBM_GETPOS, 0, 0) / 2 - 30;
-                gEngine.masterGain = std::pow(10.f, gGainDb / 20);
-                if (apoMode()) gApo.setGain(gEngine.masterGain);
-                setGainLabel();
-                if (LOWORD(wp) == TB_ENDTRACK) saveSettings();
-            }
-            return 0;
         case WM_COMMAND: {
             int id = LOWORD(wp), code = HIWORD(wp);
             switch (id) {
@@ -1345,10 +1552,10 @@ LRESULT CALLBACK MainProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                             }
                             std::wstring target = gDevices[di].id;
                             if (!gApoDevice.empty() && _wcsicmp(target.c_str(), gApoDevice.c_str()) == 0 && !gApoDllMismatch) return 0;
-                            std::wstring q = L"\"" + gDevices[di].name + L"\"에 dk PLUG-IN-RACK을 적용할까요?\n\n이 장치의 Windows 오디오 효과 설정이 바뀌어서 "
-                                             L"이 장치로 나가는 모든 소리가 플러그인 체인을 거쳐요. 앱을 제거하면 원래 설정으로 돌아가요.\n\n"
-                                             L"관리자 권한 확인 창이 뜨고, 적용하는 동안 Windows 소리가 잠깐 끊겨요." +
-                                             (gApoDevice.empty() ? L"" : L"\n지금 적용된 장치는 원래 설정으로 돌아가요.");
+                            std::wstring q = L"Apply dk PLUG-IN-RACK to \"" + gDevices[di].name + L"\"?\n\nThis changes the device's Windows audio effects "
+                                             L"settings, so everything played on it goes through the plug-in chain. Uninstalling the app restores the "
+                                             L"original settings.\n\nWindows asks for admin rights, and sound pauses for a moment while it's applied." +
+                                             (gApoDevice.empty() ? L"" : L"\nThe device it's on now goes back to its original settings.");
                             if (MessageBoxW(hwnd, q.c_str(), productName, MB_OKCANCEL | MB_ICONQUESTION) == IDOK) installApo(target);
                             else fillCombos();
                             return 0;
@@ -1382,7 +1589,7 @@ LRESULT CALLBACK MainProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 fillBrowser();
                 browserIdleStatus();
             } else {
-                browserStatus(L"플러그인 스캔 중… " + std::to_wstring(wp) + L" / " + std::to_wstring(lp));
+                browserStatus(L"Scanning plug-ins… " + std::to_wstring(wp) + L" / " + std::to_wstring(lp));
             }
             return 0;
         case WM_CLOSE:
@@ -1400,7 +1607,7 @@ void registerClasses() {
     wc.hIconSm = (HICON)LoadImageW(gInst, MAKEINTRESOURCEW(1), IMAGE_ICON, GetSystemMetrics(SM_CXSMICON), GetSystemMetrics(SM_CYSMICON), 0);
 
     wc.lpfnWndProc = MainProc;
-    wc.hbrBackground = GetSysColorBrush(COLOR_WINDOW);
+    wc.hbrBackground = nullptr; // painted from the cached face
     wc.lpszClassName = L"PluginRackMain";
     RegisterClassExW(&wc);
 
@@ -1419,6 +1626,10 @@ void registerClasses() {
     mc.lpfnWndProc = MeterProc;
     mc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
     mc.lpszClassName = L"PRMeter";
+    RegisterClassExW(&mc);
+    mc.lpfnWndProc = KnobProc;
+    mc.style = CS_DBLCLKS;
+    mc.lpszClassName = L"PRKnob";
     RegisterClassExW(&mc);
 }
 
@@ -1468,11 +1679,14 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show) {
     loadSettings();
     if (!gModeSet) gMode = ApoLink::available() ? Mode::Apo : Mode::Cable;
     gEngine.masterGain = std::pow(10.f, gGainDb / 20);
+    theme::startup();
     registerClasses();
     HWND hwnd = CreateWindowExW(0, L"PluginRackMain", productName, WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN, CW_USEDEFAULT, CW_USEDEFAULT,
-                                MulDiv(720, GetDpiForSystem(), 96), MulDiv(620, GetDpiForSystem(), 96), nullptr, nullptr, inst, nullptr);
-    BOOL dark = FALSE;
+                                MulDiv(980, GetDpiForSystem(), 96), MulDiv(680, GetDpiForSystem(), 96), nullptr, nullptr, inst, nullptr);
+    BOOL dark = TRUE;
     DwmSetWindowAttribute(hwnd, 20 /* DWMWA_USE_IMMERSIVE_DARK_MODE */, &dark, sizeof dark);
+    COLORREF caption = theme::rgb(0x0e2c5c); // Windows 11: title bar in the face colour
+    DwmSetWindowAttribute(hwnd, 35 /* DWMWA_CAPTION_COLOR */, &caption, sizeof caption);
     ShowWindow(hwnd, show);
     UpdateWindow(hwnd);
 

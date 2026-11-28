@@ -368,7 +368,7 @@ static void installTestPlugins() {
   if (GetFileAttributesW(src.c_str()) == INVALID_FILE_ATTRIBUTES) return;
   std::wstring dst = envOr(L"CommonProgramW6432", L"C:\\Program Files\\Common Files") + L"\\VST3";
   copyTree(src, dst);
-  logf(L"  테스트 플러그인 복사: %s", dst.c_str());
+  logf(L"  Copied test plug-in: %s", dst.c_str());
 }
 
 static bool install(const std::wstring &endpointId) {
@@ -376,13 +376,13 @@ static bool install(const std::wstring &endpointId) {
   enablePrivilege(SE_RESTORE_NAME);
   enablePrivilege(SE_BACKUP_NAME);
   Endpoint ep;
-  if (!findEndpoint(endpointId, ep)) { logf(L"출력 장치를 찾지 못했어요."); return false; }
-  logf(L"장치: %s", ep.name.c_str());
+  if (!findEndpoint(endpointId, ep)) { logf(L"Output device not found."); return false; }
+  logf(L"Device: %s", ep.name.c_str());
   std::wstring src = exeDir() + L"\\PluginRackAPO.dll";
   if (!prapo::dllFitsThisPc(src)) {
-    logf(L"이 PC는 %s Windows인데 이 dk PLUG-IN-RACK은 %s용이라 Windows 오디오 엔진이 APO를 불러올 수 없어요.",
+    logf(L"This PC runs %s Windows, but this dk PLUG-IN-RACK is the %s build, so the Windows audio engine can't load its APO.",
          prapo::machineName(prapo::nativeMachine()), prapo::machineName(prapo::fileMachine(src)));
-    logf(L"%s용 dk PLUG-IN-RACK을 받아 주세요. 장치 설정은 바꾸지 않았어요.", prapo::machineName(prapo::nativeMachine()));
+    logf(L"Get the %s build of dk PLUG-IN-RACK. The device settings were not changed.", prapo::machineName(prapo::nativeMachine()));
     return false;
   }
   CreateDirectoryW(installDir().c_str(), nullptr);
@@ -421,15 +421,15 @@ static void check() {
   IMMDeviceEnumerator *en = nullptr;
   IMMDevice *dev = nullptr;
   if (FAILED(CoCreateInstance(__uuidof(MMDeviceEnumerator), nullptr, CLSCTX_ALL, IID_PPV_ARGS(&en))) ||
-      FAILED(en->GetDefaultAudioEndpoint(eRender, eConsole, &dev))) { logf(L"장치 열기 실패"); return; }
+      FAILED(en->GetDefaultAudioEndpoint(eRender, eConsole, &dev))) { logf(L"Couldn't open the device"); return; }
   IAudioClient *rc = nullptr, *lc = nullptr;
   dev->Activate(__uuidof(IAudioClient), CLSCTX_ALL, nullptr, (void **)&rc);
   dev->Activate(__uuidof(IAudioClient), CLSCTX_ALL, nullptr, (void **)&lc);
   WAVEFORMATEX *wf = nullptr;
-  if (!rc || !lc || FAILED(rc->GetMixFormat(&wf)) || !isFloatFmt(wf)) { logf(L"믹스 포맷이 float32가 아니에요."); return; }
+  if (!rc || !lc || FAILED(rc->GetMixFormat(&wf)) || !isFloatFmt(wf)) { logf(L"The mix format isn't float32."); return; }
   HRESULT h1 = rc->Initialize(AUDCLNT_SHAREMODE_SHARED, 0, 2000000, 0, wf, nullptr);
   HRESULT h2 = lc->Initialize(AUDCLNT_SHAREMODE_SHARED, AUDCLNT_STREAMFLAGS_LOOPBACK, 2000000, 0, wf, nullptr);
-  if (FAILED(h1) || FAILED(h2)) { logf(L"WASAPI 초기화 실패 0x%08lx 0x%08lx", h1, h2); return; }
+  if (FAILED(h1) || FAILED(h2)) { logf(L"WASAPI init failed 0x%08lx 0x%08lx", h1, h2); return; }
   IAudioRenderClient *rend = nullptr;
   IAudioCaptureClient *cap = nullptr;
   rc->GetService(IID_PPV_ARGS(&rend));
@@ -475,7 +475,7 @@ static void check() {
   }
   rc->Stop();
   lc->Stop();
-  logf(L"테스트 톤 피크 %.3f → 루프백 피크 %.4f (%.1f dB), 캡처 %llu 프레임", amp, capPeak,
+  logf(L"Test tone peak %.3f → loopback peak %.4f (%.1f dB), %llu frames captured", amp, capPeak,
        capPeak > 0 ? 20 * log10(capPeak / amp) : -999.0, capFrames);
   rend->Release(); cap->Release(); rc->Release(); lc->Release();
   CoTaskMemFree(wf);
@@ -484,14 +484,14 @@ static void check() {
 
   // what the APO reports through the shared state
   prapo::Shared *sh = prapo::mapShared();
-  if (!sh) { logf(L"공유 상태 파일을 열 수 없어요."); return; }
+  if (!sh) { logf(L"Can't open the shared state file."); return; }
   ULONGLONG age = GetTickCount64() - sh->writerTickMs.load();
-  if (!sh->writerTickMs.load() || age > 3000) { logf(L"APO 응답 없음 → APO가 동작하지 않았어요."); return; }
-  logf(L"APO 동작 중 (%llu ms 전 보고): %u Hz, %u ch, 최대 %u 프레임, 체인 %u개", (unsigned long long)age,
+  if (!sh->writerTickMs.load() || age > 3000) { logf(L"No reply from the APO: it didn't run."); return; }
+  logf(L"APO active (reported %llu ms ago): %u Hz, %u ch, max %u frames, %u in chain", (unsigned long long)age,
        sh->sampleRate.load(), sh->channels.load(), sh->maxFrames.load(), sh->slotCount.load());
   for (uint32_t i = 0; i < sh->slotCount.load() && i < (uint32_t)prapo::kMaxSlots; ++i) {
     auto &st = sh->slots[i];
-    logf(L"  #%u uid %u 상태 %d 처리 %llu 오류 %llu %S", i + 1, st.uid, st.state, (unsigned long long)st.renders,
+    logf(L"  #%u uid %u state %d renders %llu errors %llu %S", i + 1, st.uid, st.state, (unsigned long long)st.renders,
          (unsigned long long)st.errors, st.error);
   }
 }
@@ -523,15 +523,15 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, LPWSTR, int) {
   LocalFree(argv);
   if (!choice) choice = MessageBoxW(nullptr,
       L"dk PLUG-IN-RACK APO\n\n"
-      L"[예] 기본 출력 장치에 설치\n[아니요] 제거 (원래 설정 복원)\n[취소] 동작 확인만",
+      L"[Yes] Install on the default output\n[No] Uninstall (restore the original settings)\n[Cancel] Check only",
       L"dk PLUG-IN-RACK APO", MB_YESNOCANCEL | MB_ICONQUESTION);
-  const wchar_t *what = L"확인";
+  const wchar_t *what = L"Check";
   bool ok = true;
-  if (choice == IDYES) { what = L"설치"; ok = install(endpointId); if (ok && !quiet) { Sleep(1500); check(); } }
-  else if (choice == IDNO) { what = L"제거"; ok = uninstall(); }
+  if (choice == IDYES) { what = L"Install"; ok = install(endpointId); if (ok && !quiet) { Sleep(1500); check(); } }
+  else if (choice == IDNO) { what = L"Uninstall"; ok = uninstall(); }
   else check();
   writeLogFile(what);
-  std::wstring msg = std::wstring(what) + (ok ? L" 완료\n\n" : L" 실패\n\n") + gLog;
+  std::wstring msg = std::wstring(what) + (ok ? L" done\n\n" : L" failed\n\n") + gLog;
   if (!quiet || !ok) MessageBoxW(nullptr, msg.c_str(), L"dk PLUG-IN-RACK APO", MB_OK | (ok ? MB_ICONINFORMATION : MB_ICONERROR));
   CoUninitialize();
   return ok ? 0 : 1;

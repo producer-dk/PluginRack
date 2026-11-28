@@ -70,7 +70,7 @@ $WINDRES $RCDEFS res/app.rc -O coff -o $OBJ/app.res
 $WINDRES $RCDEFS res/vst3scan.rc -O coff -o $OBJ/vst3scan.res
 $WINDRES $RCDEFS apo/apo.rc -O coff -o $OBJ/apo.res
 $WINDRES $RCDEFS apo/apotool.rc -O coff -o $OBJ/apotool.res
-LIBS=(-lole32 -loleaut32 -luuid -lcomctl32 -lcomdlg32 -lgdi32 -luser32 -lshell32 -lshlwapi -lavrt -lksuser -lwinmm -ldwmapi -luxtheme -lpropsys)
+LIBS=(-lole32 -loleaut32 -luuid -lcomctl32 -lcomdlg32 -lgdi32 -lgdiplus -luser32 -lshell32 -lshlwapi -lavrt -lksuser -lwinmm -ldwmapi -luxtheme -lpropsys)
 LDFLAGS=($LDSTATIC -municode)
 $CXX $LDFLAGS -mwindows $appobjs $OBJ/app.res $OBJ/libvst3host.a $LIBS -o $DIST/PluginRack.exe
 $CXX $LDFLAGS -mconsole $OBJ/vst3scan.o $OBJ/vst3scan.res $OBJ/app_common.o $OBJ/libvst3host.a $LIBS -o $DIST/vst3scan.exe

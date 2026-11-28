@@ -25,7 +25,7 @@
 	<key>LSMultipleInstancesProhibited</key>
 	<true/>
 	<key>NSAudioCaptureUsageDescription</key>
-	<string>시스템에서 재생되는 소리를 플러그인으로 실시간 처리해 선택한 출력 장치로 재생하려면 시스템 오디오 권한이 필요합니다.</string>
+	<string>dk PLUG-IN-RACK needs system audio access to process the sound your Mac plays with your plug-ins and send it to the output you choose.</string>
 	<key>NSHighResolutionCapable</key>
 	<true/>
 	<key>NSHumanReadableCopyright</key>

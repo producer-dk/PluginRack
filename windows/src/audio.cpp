@@ -55,7 +55,7 @@ bool enumerator(Com<IMMDeviceEnumerator> &e) {
 
 std::wstring hrText(const wchar_t *what, HRESULT hr) {
     wchar_t b[160];
-    swprintf(b, 160, L"%ls 실패 (0x%08lX)", what, (unsigned long)hr);
+    swprintf(b, 160, L"%ls failed (0x%08lX)", what, (unsigned long)hr);
     return b;
 }
 
@@ -366,8 +366,8 @@ void Engine::reportInit(int bit, bool ok, const std::wstring &err) {
 
 bool Engine::start(const std::wstring &sourceId, const std::wstring &outputId, std::wstring &err) {
     stop();
-    if (sourceId.empty() || outputId.empty()) { err = L"장치가 선택되지 않았어요"; return false; }
-    if (sourceId == outputId) { err = L"시스템 소리 장치와 출력 장치가 같아요"; return false; }
+    if (sourceId.empty() || outputId.empty()) { err = L"No device selected"; return false; }
+    if (sourceId == outputId) { err = L"Source and output are the same device"; return false; }
     quit_ = false;
     deviceLost = false;
     initDone_ = 0;
@@ -381,7 +381,7 @@ bool Engine::start(const std::wstring &sourceId, const std::wstring &outputId, s
     bool done = initCv_.wait_for(lk, std::chrono::seconds(6), [&] { return initFailed_ || initDone_ == 3; });
     bool ok = done && !initFailed_;
     if (!ok) {
-        err = initFailed_ ? initErr_ : L"오디오 장치가 응답하지 않아요";
+        err = initFailed_ ? initErr_ : L"The audio device isn't responding";
         lk.unlock();
         stop();
         return false;
@@ -417,18 +417,18 @@ void Engine::captureMain(std::wstring id) {
         Com<IAudioCaptureClient> cap;
         WAVEFORMATEX *wfx = nullptr;
         HRESULT hr;
-        if (!enumerator(e)) { reportInit(1, false, L"오디오 시스템을 열 수 없어요"); goto done; }
-        if (FAILED(hr = e->GetDevice(id.c_str(), dev.put()))) { reportInit(1, false, hrText(L"시스템 소리 장치 열기", hr)); goto done; }
-        if (FAILED(hr = dev->Activate(kIID_IAudioClient, CLSCTX_ALL, nullptr, (void **)client.put()))) { reportInit(1, false, hrText(L"시스템 소리 장치 활성화", hr)); goto done; }
-        if (FAILED(hr = client->GetMixFormat(&wfx))) { reportInit(1, false, hrText(L"시스템 소리 형식 읽기", hr)); goto done; }
+        if (!enumerator(e)) { reportInit(1, false, L"Can't open the audio system"); goto done; }
+        if (FAILED(hr = e->GetDevice(id.c_str(), dev.put()))) { reportInit(1, false, hrText(L"Opening the source device", hr)); goto done; }
+        if (FAILED(hr = dev->Activate(kIID_IAudioClient, CLSCTX_ALL, nullptr, (void **)client.put()))) { reportInit(1, false, hrText(L"Activating the source device", hr)); goto done; }
+        if (FAILED(hr = client->GetMixFormat(&wfx))) { reportInit(1, false, hrText(L"Reading the source format", hr)); goto done; }
         {
             Fmt f = describe(wfx);
             hr = client->Initialize(AUDCLNT_SHAREMODE_SHARED, AUDCLNT_STREAMFLAGS_LOOPBACK, 2000000, 0, wfx, nullptr);
             CoTaskMemFree(wfx);
-            if (FAILED(hr)) { reportInit(1, false, hrText(L"시스템 소리 캡처 준비", hr)); goto done; }
-            if (FAILED(hr = client->GetService(kIID_IAudioCaptureClient, (void **)cap.put()))) { reportInit(1, false, hrText(L"캡처 서비스", hr)); goto done; }
+            if (FAILED(hr)) { reportInit(1, false, hrText(L"Preparing capture", hr)); goto done; }
+            if (FAILED(hr = client->GetService(kIID_IAudioCaptureClient, (void **)cap.put()))) { reportInit(1, false, hrText(L"Capture service", hr)); goto done; }
             sourceRate = f.rate;
-            if (FAILED(hr = client->Start())) { reportInit(1, false, hrText(L"캡처 시작", hr)); goto done; }
+            if (FAILED(hr = client->Start())) { reportInit(1, false, hrText(L"Starting capture", hr)); goto done; }
             reportInit(1, true, {});
             enableProAudio();
             std::vector<float> tmp;
@@ -479,25 +479,25 @@ void Engine::renderMain(std::wstring id) {
         UINT32 bufFrames = 0;
         REFERENCE_TIME defPeriod = 0, minPeriod = 0;
         Fmt f;
-        if (!enumerator(e)) { reportInit(2, false, L"오디오 시스템을 열 수 없어요"); goto done; }
-        if (FAILED(hr = e->GetDevice(id.c_str(), dev.put()))) { reportInit(2, false, hrText(L"출력 장치 열기", hr)); goto done; }
-        if (FAILED(hr = dev->Activate(kIID_IAudioClient, CLSCTX_ALL, nullptr, (void **)client.put()))) { reportInit(2, false, hrText(L"출력 장치 활성화", hr)); goto done; }
-        if (FAILED(hr = client->GetMixFormat(&wfx))) { reportInit(2, false, hrText(L"출력 형식 읽기", hr)); goto done; }
+        if (!enumerator(e)) { reportInit(2, false, L"Can't open the audio system"); goto done; }
+        if (FAILED(hr = e->GetDevice(id.c_str(), dev.put()))) { reportInit(2, false, hrText(L"Opening the output device", hr)); goto done; }
+        if (FAILED(hr = dev->Activate(kIID_IAudioClient, CLSCTX_ALL, nullptr, (void **)client.put()))) { reportInit(2, false, hrText(L"Activating the output device", hr)); goto done; }
+        if (FAILED(hr = client->GetMixFormat(&wfx))) { reportInit(2, false, hrText(L"Reading the output format", hr)); goto done; }
         f = describe(wfx);
         client->GetDevicePeriod(&defPeriod, &minPeriod);
         hr = client->Initialize(AUDCLNT_SHAREMODE_SHARED, AUDCLNT_STREAMFLAGS_EVENTCALLBACK, 200000, 0, wfx, nullptr);
         CoTaskMemFree(wfx);
-        if (FAILED(hr)) { reportInit(2, false, hrText(L"출력 준비", hr)); goto done; }
+        if (FAILED(hr)) { reportInit(2, false, hrText(L"Preparing output", hr)); goto done; }
         client->SetEventHandle(ev);
         client->GetBufferSize(&bufFrames);
-        if (FAILED(hr = client->GetService(kIID_IAudioRenderClient, (void **)rc.put()))) { reportInit(2, false, hrText(L"출력 서비스", hr)); goto done; }
+        if (FAILED(hr = client->GetService(kIID_IAudioRenderClient, (void **)rc.put()))) { reportInit(2, false, hrText(L"Output service", hr)); goto done; }
         sampleRate = f.rate;
         blockSize = std::clamp((int)std::lround(f.rate * defPeriod / 1e7), 32, (int)bufFrames);
         {
             BYTE *d = nullptr;
             if (SUCCEEDED(rc->GetBuffer(bufFrames, &d))) rc->ReleaseBuffer(bufFrames, AUDCLNT_BUFFERFLAGS_SILENT);
         }
-        if (FAILED(hr = client->Start())) { reportInit(2, false, hrText(L"출력 시작", hr)); goto done; }
+        if (FAILED(hr = client->Start())) { reportInit(2, false, hrText(L"Starting output", hr)); goto done; }
         reportInit(2, true, {});
         {
             std::unique_lock<std::mutex> lk(initM_);

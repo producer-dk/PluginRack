@@ -27,7 +27,7 @@ final class RackModel: ObservableObject {
     @Published var devices: [OutputDevice] = []
     @Published var outputUID: String = ""
     @Published var running = false
-    @Published var status = "오디오 연결 안 됨"
+    @Published var status = "Audio not connected"
     @Published var errorMessage: String?
     @Published var slots: [PluginSlot] = []
     @Published var auPlugins: [AvailablePlugin] = []
@@ -67,7 +67,9 @@ final class RackModel: ObservableObject {
         }
         RunLoop.main.add(timer, forMode: .common)
         meterTimer = timer
-        start() // processing is on from launch; BYPASS turns it off
+        // processing is on from launch; BYPASS turns it off. PR_NO_AUDIO=1 (test hook): UI only, no system audio tap,
+        // so a screenshot copy can run next to the real app without the two capturing each other.
+        if ProcessInfo.processInfo.environment["PR_NO_AUDIO"] == nil { start() }
         restoreChain()
         if let spec = ProcessInfo.processInfo.environment["PR_ADD_VST3"] { // test hook: "<bundle path>|<cid>"
             let parts = spec.split(separator: "|").map(String.init)
@@ -239,7 +241,7 @@ final class RackModel: ObservableObject {
         guard uid != outputUID, let dev = devices.first(where: { $0.uid == uid }) else { return }
         outputUID = uid
         do { try CA.setDefaultOutputDevice(dev.id) } // listener then sees it already matches
-        catch { errorMessage = "시스템 출력 변경 실패: \(error)" }
+        catch { errorMessage = "Couldn't change the system output: \(error)" }
         start()
     }
 
@@ -260,13 +262,13 @@ final class RackModel: ObservableObject {
     }
 
     private func updateStatus() {
-        guard running else { status = "오디오 연결 안 됨"; return }
+        guard running else { status = "Audio not connected"; return }
         let name = devices.first { $0.uid == outputUID }?.name ?? "?"
-        status = "\(bypassAll ? "바이패스" : "적용 중") · \(name) · \(Int(engine.sampleRate)) Hz"
+        status = "\(bypassAll ? "Bypassed" : "Active") · \(name) · \(Int(engine.sampleRate)) Hz"
     }
 
     func start() {
-        guard !outputUID.isEmpty else { errorMessage = "출력 장치가 없습니다"; return }
+        guard !outputUID.isEmpty else { errorMessage = "No output device"; return }
         do {
             engine.setChain(slots)
             try engine.start(outputUID: outputUID)
@@ -276,7 +278,7 @@ final class RackModel: ObservableObject {
         } catch {
             running = false
             updateStatus()
-            errorMessage = "오디오 연결 실패: \(error)"
+            errorMessage = "Couldn't connect audio: \(error)"
         }
     }
 
@@ -408,14 +410,14 @@ final class RackModel: ObservableObject {
         guard !todo.isEmpty else { rebuildVST3List(); vst3ScanStatus = nil; return }
 
         var done = 0
-        vst3ScanStatus = "VST3 스캔 중 0/\(todo.count)"
+        vst3ScanStatus = "Scanning VST3 0/\(todo.count)"
         await withTaskGroup(of: (String, CacheEntry).self) { group in
             var it = todo.makeIterator()
             for _ in 0..<4 { if let b = it.next() { group.addTask { (b, Self.runScanner(b)) } } }
             for await (b, entry) in group {
                 vst3Cache[b] = entry
                 done += 1
-                vst3ScanStatus = "VST3 스캔 중 \(done)/\(todo.count)"
+                vst3ScanStatus = "Scanning VST3 \(done)/\(todo.count)"
                 if done % 10 == 0 { rebuildVST3List() }
                 if let n = it.next() { group.addTask { (n, Self.runScanner(n)) } }
             }
@@ -423,7 +425,7 @@ final class RackModel: ObservableObject {
         saveVST3Cache()
         rebuildVST3List()
         let failed = vst3Cache.values.filter { $0.error != nil }.count
-        vst3ScanStatus = failed > 0 ? "VST3 스캔 완료 · 로드 실패 번들 \(failed)개" : nil
+        vst3ScanStatus = failed > 0 ? "VST3 scan done · \(failed) bundle(s) failed to load" : nil
     }
 
     private func rebuildVST3List() {
@@ -455,7 +457,7 @@ final class RackModel: ObservableObject {
                 defer { done?() }
                 guard let self else { return }
                 guard let unit else {
-                    self.errorMessage = "\(p.name) 로드 실패: \(err?.localizedDescription ?? "unknown")"
+                    self.errorMessage = "\(p.name) failed to load: \(err?.localizedDescription ?? "unknown")"
                     return
                 }
                 if let state,
@@ -472,7 +474,7 @@ final class RackModel: ObservableObject {
         guard let path = p.vst3Path, let cid = p.vst3CID else { return }
         var err = [CChar](repeating: 0, count: 512)
         guard let h = vst3_load(path, cid, &err, Int32(err.count)) else {
-            errorMessage = "\(p.name) 로드 실패: \(String(cString: err))"
+            errorMessage = "\(p.name) failed to load: \(String(cString: err))"
             return
         }
         if let state {
@@ -638,7 +640,7 @@ final class RackModel: ObservableObject {
             host.applyingPluginSize = false
         }, ctx)
         guard st == 0 else {
-            errorMessage = "\(slot.name): 이 플러그인은 편집 화면을 제공하지 않습니다 (\(st))"
+            errorMessage = "\(slot.name) has no editor (\(st))"
             return
         }
         let size = NSSize(width: w, height: h)
@@ -650,7 +652,7 @@ final class RackModel: ObservableObject {
         win.center()
         win.makeKeyAndOrderFront(nil)
         if vst3_editor_attach(v, Unmanaged.passUnretained(view).toOpaque()) != 0 {
-            errorMessage = "\(slot.name): 편집 화면 연결 실패"
+            errorMessage = "\(slot.name): couldn't open the editor"
             win.close()
             return
         }
@@ -726,7 +728,7 @@ final class RackModel: ObservableObject {
             guard !queue.isEmpty else {
                 restoring = false
                 if !unrestored.isEmpty {
-                    errorMessage = "저장된 플러그인 \(unrestored.count)개를 불러오지 못했습니다 (체인 설정에는 남겨둠)"
+                    errorMessage = "Couldn't load \(unrestored.count) saved plug-in(s); they stay in the saved chain"
                 }
                 saveChain()
                 return

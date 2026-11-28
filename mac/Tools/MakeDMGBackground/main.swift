@@ -42,13 +42,11 @@ func draw(_ s: String, size: CGFloat, weight: NSFont.Weight, color: NSColor, y: 
     NSAttributedString(string: s, attributes: a).draw(in: CGRect(x: 0, y: y, width: W, height: size * 1.6))
 }
 
-draw("dk PLUG-IN-RACK 설치", size: 22, weight: .bold, color: NSColor(white: 0.12, alpha: 1), y: 30)
-draw("dk PLUG-IN-RACK 아이콘을 Applications 폴더로 드래그하세요", size: 14, weight: .medium,
+draw("Install dk PLUG-IN-RACK", size: 22, weight: .bold, color: NSColor(white: 0.12, alpha: 1), y: 30)
+draw("Drag dk PLUG-IN-RACK to the Applications folder", size: 14, weight: .medium,
      color: NSColor(white: 0.30, alpha: 1), y: 64)
-draw("제작 · Producer dk", size: 12, weight: .medium, color: NSColor(white: 0.4, alpha: 1), y: 88)
-draw("처음 열 때 확인 창이 뜨면, 응용 프로그램 폴더에서 dk PLUG-IN-RACK을 우클릭 → 열기를 선택하세요.",
-     size: 11.5, weight: .regular, color: NSColor(white: 0.45, alpha: 1), y: 355)
-draw("macOS 14.4 이상 · Apple Silicon", size: 11, weight: .regular, color: NSColor(white: 0.58, alpha: 1), y: 375)
+draw("Made by Producer dk", size: 12, weight: .medium, color: NSColor(white: 0.4, alpha: 1), y: 88)
+draw("macOS 14.4 or later · Apple Silicon", size: 11, weight: .regular, color: NSColor(white: 0.58, alpha: 1), y: 375)
 
 let rep = NSBitmapImageRep(cgImage: ctx.makeImage()!)
 rep.size = NSSize(width: W, height: H)

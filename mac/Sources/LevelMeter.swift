@@ -1,16 +1,16 @@
 import AppKit
 import SwiftUI
 
-/// Peak meter drawn with plain CALayers and updated directly by the host timer, so level changes never
+/// Vertical peak meter drawn with plain CALayers and updated directly by the host timer, so level changes never
 /// trigger a SwiftUI layout pass (which used to re-measure the whole window 30x/s and starve plugin editors).
+/// Scale: -48 dBFS (bottom) to 0 dBFS (top), cyan rising to brass and red near full scale.
 final class LevelMeterNSView: NSView {
+    static let floorDB: Float = -48
     private let label = CATextLayer()
-    let trackLayer = CALayer()
-    private var track: CALayer { trackLayer }
-    private let bar = CALayer()
-    private let value = CATextLayer()
+    private let track = CALayer()
+    private let fill = CAGradientLayer() // full height; `mask` reveals the part below the level
+    private let reveal = CALayer()
     private var shownDB: Float = -.infinity
-    private var shownColor: NSColor = .clear
 
     var level: Float = 0 {
         didSet { refresh() }
@@ -20,58 +20,52 @@ final class LevelMeterNSView: NSView {
         super.init(frame: .zero)
         wantsLayer = true
         layer = CALayer()
-        for t in [label, value] {
-            t.font = NSFont.monospacedSystemFont(ofSize: 11, weight: .regular)
-            t.fontSize = 11
-            t.foregroundColor = NSColor.secondaryLabelColor.cgColor
-            t.contentsScale = NSScreen.main?.backingScaleFactor ?? 2
-        }
         label.string = title
-        value.alignmentMode = .right
+        label.font = NSFont.systemFont(ofSize: 10.5, weight: .medium)
+        label.fontSize = 10.5
+        label.alignmentMode = .center
+        label.foregroundColor = NSColor(Rack.inkDim).cgColor
+        label.contentsScale = NSScreen.main?.backingScaleFactor ?? 2
+        track.backgroundColor = NSColor(Rack.hex(0x0c1e3d)).cgColor
         track.cornerRadius = 3
-        bar.cornerRadius = 3
-        [label, track, bar, value].forEach { layer!.addSublayer($0) }
+        track.masksToBounds = true
+        fill.colors = [NSColor(Rack.hex(0x3fd0ff)), NSColor(Rack.hex(0x7fe3ff)), NSColor(Rack.brassHi), NSColor(Rack.hex(0xff7a6a))]
+            .map(\.cgColor)
+        fill.locations = [0, 0.7, 0.88, 1]
+        fill.startPoint = CGPoint(x: 0.5, y: 1) // flipped view: y grows downward, so start at the bottom
+        fill.endPoint = CGPoint(x: 0.5, y: 0)
+        reveal.backgroundColor = NSColor.black.cgColor
+        fill.mask = reveal
+        track.addSublayer(fill)
+        [track, label].forEach { layer!.addSublayer($0) }
     }
 
     required init?(coder: NSCoder) { fatalError() }
 
-    override var intrinsicContentSize: NSSize { NSSize(width: NSView.noIntrinsicMetric, height: 14) }
     override var isFlipped: Bool { true }
 
     override func layout() {
         super.layout()
         CATransaction.begin(); CATransaction.setDisableActions(true)
-        let h = bounds.height
-        label.frame = CGRect(x: 0, y: (h - 14) / 2, width: 34, height: 14)
-        value.frame = CGRect(x: bounds.width - 60, y: (h - 14) / 2, width: 60, height: 14)
-        track.frame = CGRect(x: 42, y: (h - 8) / 2, width: max(0, bounds.width - 42 - 68), height: 8)
+        let labelH: CGFloat = 14
+        let w: CGFloat = 12
+        track.frame = CGRect(x: (bounds.width - w) / 2, y: 0, width: w, height: max(0, bounds.height - labelH - 4))
+        fill.frame = track.bounds
+        label.frame = CGRect(x: 0, y: bounds.height - labelH, width: bounds.width, height: labelH)
         CATransaction.commit()
         shownDB = .nan
         refresh()
     }
 
-    override func viewDidChangeEffectiveAppearance() {
-        super.viewDidChangeEffectiveAppearance()
-        effectiveAppearance.performAsCurrentDrawingAppearance {
-            track.backgroundColor = NSColor.quaternaryLabelColor.cgColor
-            label.foregroundColor = NSColor.secondaryLabelColor.cgColor
-            value.foregroundColor = NSColor.secondaryLabelColor.cgColor
-        }
-    }
-
     private func refresh() {
         let db = 20 * log10(max(level, 1e-6))
-        let rounded = (db * 10).rounded() / 10
+        let rounded = (db * 4).rounded() / 4
         if rounded == shownDB { return } // nothing visible changed
         shownDB = rounded
         CATransaction.begin(); CATransaction.setDisableActions(true)
-        let frac = CGFloat(max(0, min(1, (db + 60) / 60)))
-        var f = track.frame
-        f.size.width *= frac
-        bar.frame = f
-        let color: NSColor = level >= 1 ? .systemRed : (db > -6 ? .systemYellow : .systemGreen)
-        if color != shownColor { bar.backgroundColor = color.cgColor; shownColor = color }
-        value.string = level > 1e-6 ? String(format: "%.1f", db) : "-∞"
+        let frac = CGFloat(max(0, min(1, (db - Self.floorDB) / -Self.floorDB)))
+        let h = fill.bounds.height * frac
+        reveal.frame = CGRect(x: 0, y: fill.bounds.height - h, width: fill.bounds.width, height: h)
         CATransaction.commit()
     }
 }
@@ -82,9 +76,23 @@ struct LevelMeter: NSViewRepresentable {
     let register: (LevelMeterNSView) -> Void
     func makeNSView(context: Context) -> LevelMeterNSView {
         let v = LevelMeterNSView(title: title)
-        v.trackLayer.backgroundColor = NSColor.quaternaryLabelColor.cgColor
         register(v)
         return v
     }
     func updateNSView(_ nsView: LevelMeterNSView, context: Context) {}
+}
+
+/// dBFS marks next to the meters, matching LevelMeterNSView.floorDB.
+struct MeterScale: View {
+    var body: some View {
+        VStack(alignment: .leading) {
+            ForEach([0, -12, -24, -36, -48], id: \.self) { db in
+                if db != 0 { Spacer(minLength: 0) }
+                Text(db == 0 ? "0" : "−\(-db)").font(.system(size: 10).monospacedDigit()).foregroundStyle(Rack.inkDim)
+                    .frame(height: 12)
+            }
+        }
+        .padding(.bottom, 12) // label row under the bars
+        .padding(.top, -6)
+    }
 }
