@@ -1139,10 +1139,20 @@ void layoutMain(int w, int h) {
     RECT cr;
     GetWindowRect(gModeCombo, &cr); // closed height of a drop-down list = its edit field
     int rh = std::max(S(30), (int)(cr.bottom - cr.top));
-    int y1 = S(16), y2 = y1 + rh + S(10);
-    MoveWindow(gBypassBtn, m, y1, S(110), rh, TRUE);
-    int lx = m + S(110) + S(24), lw = S(84), cx = lx + lw;
-    int cw = std::clamp(w - m - cx - S(250), S(220), S(340));
+    int y1 = S(14), y2 = y1 + rh + S(8);
+    MoveWindow(gBypassBtn, m, y1, S(100), rh, TRUE);
+    // label column just as wide as its longest caption
+    auto capW = [](const wchar_t *t) {
+        HDC dc = GetDC(gMain);
+        HGDIOBJ old = SelectObject(dc, gFontCaps);
+        SIZE sz{};
+        GetTextExtentPoint32W(dc, t, (int)wcslen(t), &sz);
+        SelectObject(dc, old);
+        ReleaseDC(gMain, dc);
+        return (int)sz.cx;
+    };
+    int lx = m + S(100) + S(18), lw = std::max({capW(L"MODE"), capW(L"APPLY TO"), capW(L"OUTPUT")}) + S(10), cx = lx + lw;
+    int cw = std::clamp(w - m - cx - S(190), S(250), S(340));
     MoveWindow(gModeLabel, lx, y1, lw, rh, TRUE);
     MoveWindow(gModeCombo, cx, y1, cw, S(300), TRUE);
     int sx = cx + cw + S(16);
@@ -1152,13 +1162,13 @@ void layoutMain(int w, int h) {
     ShowWindow(gSrcLabel, cable ? SW_SHOW : SW_HIDE);
     ShowWindow(gSrcCombo, cable ? SW_SHOW : SW_HIDE);
     if (cable) {
-        int x2 = cx + cw + S(24), sw = S(70);
+        int x2 = cx + cw + S(18), sw = capW(L"SOURCE") + S(10);
         MoveWindow(gSrcLabel, x2, y2, sw, rh, TRUE);
         MoveWindow(gSrcCombo, x2 + sw, y2, std::max(S(160), w - m - x2 - sw), S(300), TRUE);
     }
     SetWindowTextW(gOutLabel, cable ? L"OUTPUT" : L"APPLY TO");
     InvalidateRect(gOutLabel, nullptr, FALSE);
-    int topBottom = y2 + rh + S(14);
+    int topBottom = y2 + rh + S(12);
     gFace.top = RECT{0, 0, w, topBottom};
     int y = topBottom + S(12);
     if (!gBannerText.empty()) {
@@ -1368,10 +1378,11 @@ void drawStatic(const DRAWITEMSTRUCT *d) {
         int off = std::max(0, (int)((tr.bottom - tr.top) - (calc.bottom - calc.top)) / 2);
         tr.top += off;
         DrawTextW(mem, t, -1, &tr, DT_WORDBREAK | DT_END_ELLIPSIS | DT_NOPREFIX);
-    } else { // brass caption labels
+    } else { // brass caption labels, right-aligned against their field
         SelectObject(mem, gFontCaps);
         SetTextColor(mem, theme::kBrass);
-        DrawTextW(mem, t, -1, &r, DT_SINGLELINE | DT_VCENTER | DT_LEFT | DT_NOPREFIX);
+        RECT tr{r.left, r.top, r.right - S(8), r.bottom};
+        DrawTextW(mem, t, -1, &tr, DT_SINGLELINE | DT_VCENTER | DT_RIGHT | DT_NOPREFIX);
     }
     BitBlt(d->hDC, 0, 0, r.right, r.bottom, mem, 0, 0, SRCCOPY);
     SelectObject(mem, old);
