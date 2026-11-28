@@ -16,6 +16,16 @@ jobs:
           fetch-depth: 0
       - name: Install toolchains
         run: brew install mingw-w64 makensis
+      # Windows ARM64 build (goes into the installer; windows/release.sh requires it)
+      - name: Install llvm-mingw
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LLVM_MINGW_VERSION: "20261117"
+        run: |
+          gh release download "$LLVM_MINGW_VERSION" -R mstorsjo/llvm-mingw -p "llvm-mingw-$LLVM_MINGW_VERSION-ucrt-macos-universal.tar.xz" -D "$RUNNER_TEMP"
+          mkdir -p "$RUNNER_TEMP/toolchains"
+          tar -xJf "$RUNNER_TEMP/llvm-mingw-$LLVM_MINGW_VERSION-ucrt-macos-universal.tar.xz" -C "$RUNNER_TEMP/toolchains"
+          echo "LLVM_MINGW=$RUNNER_TEMP/toolchains/llvm-mingw-$LLVM_MINGW_VERSION-ucrt-macos-universal" >> "$GITHUB_ENV"
       - name: Build macOS
         run: ./build.sh mac
       - name: Build Windows
