@@ -9,7 +9,7 @@ macOS와 Windows를 지원해요.
 
 | | macOS | Windows |
 |---|---|---|
-| 시스템 소리 받기 | Core Audio process tap (추가 설치 없음) | 가상 오디오 장치 (VB-CABLE 등) |
+| 시스템 소리 받기 | Core Audio process tap (추가 설치 없음) | APO: 출력 장치에 바로 적용 (추가 설치 없음) 또는 가상 오디오 장치 (VB-CABLE 등) |
 | 플러그인 | AU, VST3 | VST3 |
 | 요구 사항 | macOS 14.4+, Apple Silicon | Windows 10/11 64비트 |
 | 배포 파일 | `.dmg`, `.zip` | 설치 파일 `.exe`, 포터블 `.zip` |
@@ -35,9 +35,11 @@ shared/
 mac/                     macOS 앱 (SwiftUI, Core Audio, AVAudioEngine)
   Sources/  Tests/  Tools/  Resources/  Info.plist
   build.sh  build_vst3.sh  release.sh
-windows/                 Windows 앱 (Win32, WASAPI) — macOS에서 mingw-w64로 크로스 컴파일
-  src/  res/  installer/  testplugin/
-  build.sh  release.sh
+windows/                 Windows 앱 (Win32, WASAPI) — macOS에서 크로스 컴파일
+  src/                   앱 (apolink.*: APO 모드, audio.*: VB-CABLE 모드)
+  apo/                   APO: Windows 오디오 엔진(audiodg.exe) 안에서 체인을 돌리는 DLL + 설치 도구
+  res/  installer/  testplugin/
+  build.sh  release.sh  toolchain.sh (ARCH=x64 | arm64)
 third_party/vst3sdk/     Steinberg VST3 SDK 3.8.1 (git 서브모듈: base, pluginterfaces, public.sdk)
 ```
 
@@ -45,7 +47,8 @@ third_party/vst3sdk/     Steinberg VST3 SDK 3.8.1 (git 서브모듈: base, plugi
 
 ```bash
 xcode-select --install          # 또는 Xcode
-brew install mingw-w64 makensis # Windows 빌드용
+brew install mingw-w64 makensis # Windows x64 빌드용
+# Windows ARM64 빌드: llvm-mingw(github.com/mstorsjo/llvm-mingw)를 받아 LLVM_MINGW 환경 변수로 지정
 git clone --recursive <이 저장소 주소>
 ```
 
@@ -60,7 +63,8 @@ git submodule update --init --recursive
 ```bash
 ./build.sh            # 둘 다
 ./build.sh mac        # mac/build/PluginRack.app
-./build.sh windows    # windows/build/dist/PluginRack.exe
+./build.sh windows    # windows/build/dist/PluginRack.exe (+ PluginRackAPO.dll, PluginRackAPOSetup.exe)
+ARCH=arm64 windows/build.sh   # windows/build/dist-arm64/ (Windows on ARM)
 ```
 
 Mac 오프라인 플러그인 테스트:
@@ -70,7 +74,9 @@ mac/build/chaintest                       # Apple AU 처리 테스트
 mac/build/chaintest vst3 <번들.vst3> <cid>  # VST3 처리·상태 저장 테스트
 ```
 
-Windows 테스트용 플러그인(PR Test Gain)은 `windows/testplugin/build.sh`로 만들어요.
+Windows 테스트용 플러그인(PR Test Gain)은 `windows/testplugin/build.sh`(ARM64는 `ARCH=arm64`)로 만들어요.
+APO 모드 테스트: `PluginRackAPOSetup.exe` 옆 `TestVST3` 폴더의 번들은 설치할 때 `C:\Program Files\Common Files\VST3`로 복사돼요.
+APO 로그는 `C:\ProgramData\PluginRack\apo-log.txt`, 설치 로그는 `PluginRackAPOSetup.log`예요.
 `PluginRack.exe` 옆의 `VST3` 폴더에 넣으면 스캔돼요. 같은 폴더에 `debug.flag` 파일을 두면 상세 로그(`PluginRack.log`)가 남아요.
 
 ## 배포 (버전업 절차)

@@ -1,11 +1,12 @@
 #!/bin/zsh
-# Builds the PR Test Gain VST3 bundle (Windows x64) into windows/build/dist/VST3/PRTestGain.vst3
+# Builds the PR Test Gain VST3 bundle into windows/build/dist[-arm64]/VST3/PRTestGain.vst3 (ARCH=x64 | arm64)
 set -euo pipefail
 cd "$(dirname "$0")/.."
 SDK=../third_party/vst3sdk
-OBJ=build/obj/testplugin
-OUT=build/dist/VST3/PRTestGain.vst3/Contents/x86_64-win
-mkdir -p build/obj/testplugin build/dist/VST3/PRTestGain.vst3/Contents/x86_64-win
+source ./toolchain.sh
+OUT=$DIST/VST3/PRTestGain.vst3/Contents/$VSTARCH
+OBJ=$OBJ/testplugin
+mkdir -p $OBJ $OUT
 SRCS=(
   $SDK/base/source/fobject.cpp $SDK/base/source/baseiids.cpp $SDK/base/source/fstring.cpp
   $SDK/base/source/updatehandler.cpp $SDK/base/source/fdebug.cpp $SDK/base/source/fbuffer.cpp
@@ -24,10 +25,10 @@ objs=()
 for s in $SRCS; do
   o=$OBJ/${${s:t}%.*}.o
   if [[ ! -f $o || $s -nt $o ]]; then
-    x86_64-w64-mingw32-g++ -c -O2 -std=c++17 -I$SDK -DRELEASE=1 -DUNICODE -D_UNICODE -DNOMINMAX -w $s -o $o
+    $CXX -c -O2 -std=c++17 -I$SDK -DRELEASE=1 -DUNICODE -D_UNICODE -DNOMINMAX -w $s -o $o
   fi
   objs+=$o
 done
-x86_64-w64-mingw32-g++ -shared -static -static-libgcc -static-libstdc++ $objs -lole32 -luuid -lgdi32 -luser32 \
+$CXX -shared $LDSTATIC $objs -lole32 -luuid -lgdi32 -luser32 \
   -o $OUT/PRTestGain.vst3
 echo "Built $OUT/PRTestGain.vst3"

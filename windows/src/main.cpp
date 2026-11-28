@@ -1,4 +1,8 @@
-// PluginRack for Windows: system audio (via a virtual cable) -> VST3 chain -> real output device.
+// PluginRack for Windows: system audio -> VST3 chain -> output device. Two ways to get there:
+//   APO mode    the chain runs inside the Windows audio engine as an effect of the output device (apolink.h);
+//               the app holds mirror instances for the editors.
+//   Cable mode  Windows plays into a virtual cable, the app captures it, processes and plays it (audio.h).
+#include "apolink.h"
 #include "audio.h"
 #include "common.h"
 #include "scanner.h"
@@ -12,6 +16,7 @@
 #include <algorithm>
 #include <cmath>
 #include <memory>
+#include <random>
 
 namespace {
 
@@ -34,10 +39,26 @@ bool gStateDirty = false;
 std::wstring gEngineError;
 std::wstring gBannerText;
 
+enum class Mode { Apo, Cable };
+Mode gMode = Mode::Cable;
+bool gModeSet = false;
+ApoLink gApo;
+std::wstring gApoDevice; // endpoint the APO is attached to (cached from the registry)
+HWND gModeLabel, gModeCombo;
+ULONGLONG gLastEditMs = 0; // APO mode: last editor edit (the chain file is saved shortly after)
+bool apoMode() { return gMode == Mode::Apo; }
+
+uint32_t newUid() {
+    static std::mt19937 rng{std::random_device{}() ^ (unsigned)GetTickCount64()};
+    uint32_t u;
+    do u = rng(); while (!u);
+    return u;
+}
+
 constexpr UINT WM_DEVICES = WM_APP + 1, WM_SCAN = WM_APP + 2;
 constexpr UINT_PTR TIMER_TICK = 1, TIMER_DEVICES = 2, TIMER_RESTART = 3;
 enum {
-    ID_BYPASS = 100, ID_SRC, ID_OUT, ID_GAIN, ID_LIST, ID_ADD, ID_EDIT, ID_TOGGLE, ID_UP, ID_DOWN, ID_REMOVE, ID_BANNER,
+    ID_BYPASS = 100, ID_SRC, ID_OUT, ID_GAIN, ID_LIST, ID_ADD, ID_EDIT, ID_TOGGLE, ID_UP, ID_DOWN, ID_REMOVE, ID_BANNER, ID_MODE,
     ID_B_SEARCH = 200, ID_B_LIST, ID_B_ADD, ID_B_RESCAN, ID_B_CLOSE, ID_B_STATUS,
 };
 
@@ -61,6 +82,7 @@ void loadSettings() {
         else if (k == "output") gOutId = widen(v);
         else if (k == "gain_db") gGainDb = (float)atof(v.c_str());
         else if (k == "bypass") gEngine.bypassAll = v == "1";
+        else if (k == "mode") { gMode = v == "apo" ? Mode::Apo : Mode::Cable; gModeSet = true; }
     }
 }
 
@@ -68,12 +90,16 @@ void saveSettings() {
     char g[32];
     snprintf(g, sizeof g, "%.1f", gGainDb);
     std::string s = "source=" + narrow(gSrcId) + "\noutput=" + narrow(gOutId) + "\ngain_db=" + g +
-                    "\nbypass=" + (gEngine.bypassAll ? "1" : "0") + "\n";
+                    "\nbypass=" + (gEngine.bypassAll ? "1" : "0") + "\nmode=" + (apoMode() ? "apo" : "cable") + "\n";
     writeFileAtomic(settingsPath(), s);
 }
 
 std::string slotState(Slot &s) {
     if (!s.plug) return s.savedState;
+    if (apoMode() && s.prepared) { // mirror: let the component take the edits it has queued before reading its state
+        float z[1] = {0};
+        vst3_process(s.plug, z, z, z, z, 0, 0);
+    }
     void *data = nullptr;
     int len = 0;
     if (vst3_get_state(s.plug, &data, &len) != 0) return s.savedState;
@@ -85,10 +111,17 @@ std::string slotState(Slot &s) {
 void saveChain() {
     if (gRestoring) return;
     std::string out;
-    for (auto &s : gSlots)
+    for (auto &s : gSlots) {
+        s->lastState = slotState(*s);
         out += oneLine(s->path) + "\t" + oneLine(s->cid) + "\t" + oneLine(s->name) + "\t" + oneLine(s->vendor) + "\t" +
-               (s->bypassed ? "1" : "0") + "\t" + slotState(*s) + "\n";
+               (s->bypassed ? "1" : "0") + "\t" + s->lastState + "\t" + std::to_string(s->uid) + "\n";
+    }
     writeFileAtomic(chainPath(), out);
+    if (apoMode()) {
+        std::vector<Slot *> v;
+        for (auto &s : gSlots) v.push_back(s.get());
+        gApo.writeChain(v);
+    }
     gStateDirty = false;
 }
 
@@ -103,6 +136,14 @@ void commitChain() {
 }
 
 bool prepareSlot(Slot &s) {
+    if (s.plug) vst3_set_mirror(s.plug, apoMode());
+    if (apoMode()) { // mirror instance: prepared only so editor edits reach the component (and its saved state)
+        if (!s.plug) { s.prepared = false; return false; }
+        char err[256] = {0};
+        s.prepared = vst3_prepare(s.plug, 48000, 512, err, sizeof err) == 0;
+        if (!s.prepared) logf("mirror prepare %s failed: %s", s.name.c_str(), err);
+        return s.prepared;
+    }
     if (!s.plug || !gEngine.running()) { s.prepared = false; return false; }
     char err[256] = {0};
     std::lock_guard<std::mutex> g(gEngine.chainMutex);
@@ -120,9 +161,19 @@ void prepareAll() {
     for (auto &s : gSlots) prepareSlot(*s);
 }
 
+/// Editor edits of a mirror instance go to the APO's instance of the same plugin.
+void onEditorEdit(void *ctx, uint32_t id, double v) {
+    auto *s = (Slot *)ctx;
+    if (!apoMode()) return;
+    gApo.pushParam(s->uid, id, v);
+    gStateDirty = true;
+    gLastEditMs = GetTickCount64();
+}
+
 std::unique_ptr<Slot> loadSlot(const std::string &path, const std::string &cid, const std::string &name,
                                const std::string &vendor, std::string &err) {
     auto s = std::make_unique<Slot>();
+    s->uid = newUid();
     s->path = path;
     s->cid = cid;
     s->name = name;
@@ -130,6 +181,7 @@ std::unique_ptr<Slot> loadSlot(const std::string &path, const std::string &cid, 
     char e[512] = {0};
     s->plug = vst3_load(path.c_str(), cid.c_str(), e, sizeof e);
     if (!s->plug) { err = toUtf8(e); s->loadError = err; }
+    else vst3_set_edit_listener(s->plug, onEditorEdit, s.get());
     return s;
 }
 
@@ -209,6 +261,8 @@ void restoreChain() {
         auto s = loadSlot(f[0], f[1], f[2], f[3], err);
         s->bypassed = f[4] == "1";
         s->savedState = f[5];
+        s->lastState = f[5];
+        if (f.size() >= 7 && strtoul(f[6].c_str(), nullptr, 10)) s->uid = (uint32_t)strtoul(f[6].c_str(), nullptr, 10);
         if (s->plug && !f[5].empty()) {
             auto bytes = b64decode(f[5]);
             vst3_set_state(s->plug, bytes.data(), (int)bytes.size());
@@ -324,9 +378,19 @@ void setBanner(const std::wstring &text) {
     SendMessageW(gMain, WM_SIZE, 0, MAKELPARAM(r.right, r.bottom));
 }
 
+bool statusActive() { return apoMode() ? gApo.alive() : gEngine.running(); }
+
 void updateStatus() {
     std::wstring t;
-    if (gEngine.running()) {
+    if (apoMode()) {
+        wchar_t b[256];
+        if (!ApoLink::available()) t = L"○ APO 구성 요소 없음";
+        else if (gApoDevice.empty()) t = L"○ 아직 적용된 출력 장치 없음";
+        else if (gApo.alive()) {
+            swprintf(b, 256, L"● APO 동작 중   %.1f kHz · 블록 %u", gApo.sampleRate() / 1000.0, gApo.maxFrames());
+            t = b;
+        } else t = L"○ APO 대기 — 소리가 재생되면 동작해요";
+    } else if (gEngine.running()) {
         wchar_t b[256];
         swprintf(b, 256, L"● 동작 중   %.1f kHz · 블록 %d", gEngine.sampleRate / 1000.0, gEngine.blockSize);
         t = b;
@@ -343,9 +407,26 @@ void updateStatus() {
 }
 
 void fillCombos() {
+    SendMessageW(gModeCombo, CB_RESETCONTENT, 0, 0);
+    SendMessageW(gModeCombo, CB_ADDSTRING, 0, (LPARAM)L"출력 장치에 바로 적용 (APO, 권장)");
+    SendMessageW(gModeCombo, CB_ADDSTRING, 0, (LPARAM)L"가상 오디오 장치 경유 (VB-CABLE)");
+    SendMessageW(gModeCombo, CB_SETCURSEL, apoMode() ? 0 : 1, 0);
     SendMessageW(gSrcCombo, CB_RESETCONTENT, 0, 0);
     SendMessageW(gOutCombo, CB_RESETCONTENT, 0, 0);
     int srcSel = -1, outSel = -1;
+    if (apoMode()) {
+        gApoDevice = ApoLink::installedDevice();
+        for (size_t i = 0; i < gDevices.size(); ++i) {
+            auto &d = gDevices[i];
+            bool on = !gApoDevice.empty() && _wcsicmp(d.id.c_str(), gApoDevice.c_str()) == 0;
+            std::wstring label = d.name + (on ? L"   ✓ 적용 중" : L"") + (looksVirtual(d.name) ? L"  (가상 장치)" : L"");
+            int k = (int)SendMessageW(gOutCombo, CB_ADDSTRING, 0, (LPARAM)label.c_str());
+            SendMessageW(gOutCombo, CB_SETITEMDATA, k, (LPARAM)i);
+            if (on) outSel = k;
+        }
+        SendMessageW(gOutCombo, CB_SETCURSEL, outSel, 0);
+        return;
+    }
     for (size_t i = 0; i < gDevices.size(); ++i) {
         auto &d = gDevices[i];
         std::wstring label = d.name + (looksVirtual(d.name) ? L"  (가상 장치)" : L"");
@@ -379,7 +460,65 @@ void chooseDevices(const std::wstring &systemDefault) {
     }
 }
 
+void updateApoBanner() {
+    if (!ApoLink::available())
+        setBanner(L"APO 구성 요소(PluginRackAPO.dll, PluginRackAPOSetup.exe)가 PluginRack.exe 옆에 없어요. PluginRack을 다시 설치하거나 "
+                  L"위의 처리 방식을 \"가상 오디오 장치 경유\"로 바꿔 주세요.");
+    else if (gApoDevice.empty())
+        setBanner(L"PluginRack이 아직 어떤 출력 장치에도 적용되지 않았어요. 위의 \"적용 장치\"에서 고르거나 이 배너를 누르면 "
+                  L"지금 기본 출력 장치에 적용해요(관리자 권한 필요).");
+    else if (!gApo.isOpen())
+        setBanner(L"공유 상태 폴더(C:\\ProgramData\\PluginRack)를 열 수 없어요. 적용 장치를 다시 골라 APO를 다시 설치해 주세요.");
+    else
+        setBanner(L"");
+}
+
+void startApo() {
+    for (auto &s : gSlots) s->prepared = false;
+    {
+        std::lock_guard<std::mutex> g(gEngine.chainMutex);
+        gEngine.chain.clear();
+    }
+    gEngine.stop();
+    gEngineError.clear();
+    // coming from cable mode: Windows may still be playing into the cable
+    if (deviceExists(gSrcId) && defaultRenderDeviceId() == gSrcId && deviceExists(gOutId)) setDefaultRenderDevice(gOutId);
+    gApo.open();
+    gApo.setBypass(gEngine.bypassAll);
+    gApo.setGain(gEngine.masterGain);
+    prepareAll();
+    commitChain(); // also hands the chain to the APO
+    fillCombos();
+    updateApoBanner();
+    updateStatus();
+    InvalidateRect(gList, nullptr, FALSE);
+    saveSettings();
+}
+
+void installApo(const std::wstring &endpointId) {
+    std::wstring name = deviceNameFor(endpointId);
+    setBanner(L"\"" + name + L"\"에 적용하는 중… (Windows 소리가 잠깐 끊겨요)");
+    UpdateWindow(gMain);
+    int code = ApoLink::runSetup(gMain, L"--install \"" + endpointId + L"\" --quiet");
+    if (code > 0)
+        MessageBoxW(gMain, (L"\"" + name + L"\"에 적용하지 못했어요. 자세한 내용은 PluginRackAPOSetup.log에 있어요.").c_str(), L"PluginRack", MB_ICONWARNING);
+    gApo.open();
+    saveChain();
+    fillCombos();
+    updateApoBanner();
+    updateStatus();
+}
+
+/// Cable mode must not be processed twice: leave the APO (if any) transparent.
+void neutralizeApo() {
+    if (!ApoLink::available() || !gApo.open()) return;
+    gApo.writeChain({});
+    gApo.setGain(1.f);
+    gApo.setBypass(false);
+}
+
 void startEngine() {
+    if (apoMode()) { startApo(); return; }
     for (auto &s : gSlots) s->prepared = false;
     {
         std::lock_guard<std::mutex> g(gEngine.chainMutex); // nothing is processed while devices change
@@ -418,6 +557,11 @@ void startEngine() {
 /// Called (debounced) when Windows' default output or the device list changes.
 void devicesChanged() {
     gDevices = listRenderDevices();
+    if (apoMode()) { // the APO lives on its device; nothing to reroute
+        fillCombos();
+        updateApoBanner();
+        return;
+    }
     std::wstring def = defaultRenderDeviceId();
     bool restart = false;
     // Two-way sync: picking another output in Windows (taskbar, Settings) makes it PluginRack's output, and Windows
@@ -596,6 +740,14 @@ struct SlotLook {
 SlotLook slotLook(Slot &s) {
     if (!s.plug) return {L"불러오기 실패", kRed};
     if (s.bypassed) return {L"꺼짐", kGray};
+    if (apoMode()) {
+        if (!gApo.alive()) return {L"대기", kGray};
+        if (!s.apoKnown) return {L"준비 중", kGray};
+        if (s.apoCode == prapo::SlotLoadFailed) return {L"APO 불러오기 실패", kRed};
+        if (s.apoCode == prapo::SlotPrepareFailed) return {L"APO 준비 실패", kRed};
+        if (s.apoErrors > 0 && s.apoLast != 0) return {L"오류 " + std::to_wstring(s.apoLast), kRed};
+        return {L"정상", kGreen};
+    }
     if (!s.prepared) return {gEngine.running() ? L"준비 실패" : L"대기", gEngine.running() ? kRed : kGray};
     if (s.errors > 0 && s.lastStatus != 0) return {L"오류 " + std::to_wstring(s.lastStatus.load()), kRed};
     if (s.renders == 0) return {L"대기", kGray};
@@ -657,6 +809,7 @@ void drawChainItem(const DRAWITEMSTRUCT *d) {
     SetTextColor(hdc, kGray);
     std::wstring sub = widen(s.vendor);
     if (!s.plug && !s.loadError.empty()) sub += L" · " + widen(s.loadError);
+    else if (apoMode() && s.apoKnown && !s.apoError.empty()) sub += L" · " + widen(toUtf8(s.apoError));
     DrawTextW(hdc, sub.c_str(), -1, &vend, DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS | DT_NOPREFIX);
 
     // status
@@ -861,7 +1014,7 @@ void createFonts() {
 }
 
 void applyFonts() {
-    for (HWND c : {gStatus, gSrcLabel, gSrcCombo, gOutLabel, gOutCombo, gGainLabel, gBanner, gEmpty, gBtnAdd, gBtnEdit, gBtnToggle, gBtnUp, gBtnDown, gBtnRemove})
+    for (HWND c : {gModeLabel, gModeCombo, gStatus, gSrcLabel, gSrcCombo, gOutLabel, gOutCombo, gGainLabel, gBanner, gEmpty, gBtnAdd, gBtnEdit, gBtnToggle, gBtnUp, gBtnDown, gBtnRemove})
         SendMessageW(c, WM_SETFONT, (WPARAM)gFont, TRUE);
     SendMessageW(gBypassBtn, WM_SETFONT, (WPARAM)gFontBig, TRUE);
     SendMessageW(gList, LB_SETITEMHEIGHT, 0, itemHeight());
@@ -872,9 +1025,18 @@ void layoutMain(int w, int h) {
     MoveWindow(gBypassBtn, m, m, S(120), S(36), TRUE);
     MoveWindow(gStatus, m + S(134), m, w - 2 * m - S(134), S(36), TRUE);
     int y = m + S(48), lw = S(118);
-    MoveWindow(gSrcLabel, m, y, lw, S(26), TRUE);
-    MoveWindow(gSrcCombo, m + lw, y, w - 2 * m - lw, S(300), TRUE);
+    MoveWindow(gModeLabel, m, y, lw, S(26), TRUE);
+    MoveWindow(gModeCombo, m + lw, y, w - 2 * m - lw, S(300), TRUE);
     y += S(32);
+    bool cable = !apoMode();
+    ShowWindow(gSrcLabel, cable ? SW_SHOW : SW_HIDE);
+    ShowWindow(gSrcCombo, cable ? SW_SHOW : SW_HIDE);
+    if (cable) {
+        MoveWindow(gSrcLabel, m, y, lw, S(26), TRUE);
+        MoveWindow(gSrcCombo, m + lw, y, w - 2 * m - lw, S(300), TRUE);
+        y += S(32);
+    }
+    SetWindowTextW(gOutLabel, cable ? L"출력 장치" : L"적용 장치");
     MoveWindow(gOutLabel, m, y, lw, S(26), TRUE);
     MoveWindow(gOutCombo, m + lw, y, w - 2 * m - lw, S(300), TRUE);
     y += S(40);
@@ -909,6 +1071,7 @@ void setGainLabel() {
 
 void toggleBypass() {
     gEngine.bypassAll = !gEngine.bypassAll;
+    if (apoMode()) gApo.setBypass(gEngine.bypassAll);
     InvalidateRect(gBypassBtn, nullptr, TRUE);
     saveSettings();
 }
@@ -918,8 +1081,27 @@ void tick() {
     ++n;
     for (auto &s : gSlots)
         if (s->plug) vst3_idle(s->plug);
+    if (apoMode()) {
+        // meters and other output parameters computed by the APO's instances -> the mirrors' editors
+        for (auto &ev : gApo.takeOutputs())
+            for (auto &s : gSlots)
+                if (s->uid == ev.uid && s->plug) { vst3_set_controller_param(s->plug, ev.id, ev.value); break; }
+        if (n % 15 == 0)
+            for (auto &s : gSlots) {
+                prapo::SlotStatus st{};
+                s->apoKnown = gApo.alive() && gApo.slotStatus(s->uid, st);
+                if (s->apoKnown) {
+                    s->apoCode = st.state;
+                    s->apoLast = st.lastStatus;
+                    s->apoRenders = st.renders;
+                    s->apoErrors = st.errors;
+                    s->apoError.assign(st.error, strnlen(st.error, sizeof st.error));
+                }
+            }
+    }
     if (n % 2 == 0) {
         float in[4] = {gEngine.inPeak[0].exchange(0), gEngine.inPeak[1].exchange(0), gEngine.outPeak[0].exchange(0), gEngine.outPeak[1].exchange(0)};
+        if (apoMode()) gApo.takePeaks(in);
         bool changed = false;
         for (int i = 0; i < 4; ++i) {
             float v = std::max(in[i], gMeterDisp[i] * 0.86f);
@@ -940,7 +1122,14 @@ void tick() {
         SetTimer(gMain, TIMER_RESTART, 700, nullptr);
     }
     if (n % (60 * 20) == 0 && gStateDirty) saveChain();
+    // APO mode: an APO that starts later (the engine only runs it while the device plays) loads the chain file,
+    // so edits must reach the file soon, not only on the 20 s autosave.
+    if (apoMode() && gStateDirty && gLastEditMs && GetTickCount64() - gLastEditMs > 600) { gLastEditMs = 0; saveChain(); }
     static const bool debugStats = GetFileAttributesW((exeDir() + L"\\debug.flag").c_str()) != INVALID_FILE_ATTRIBUTES;
+    if (debugStats && n % 120 == 0 && apoMode()) {
+        logf("apo: alive %d rate %u block %u applied %d | in %.4f %.4f out %.4f %.4f", gApo.alive(), gApo.sampleRate(), gApo.maxFrames(),
+             gApo.chainApplied(), gMeterDisp[0], gMeterDisp[1], gMeterDisp[2], gMeterDisp[3]);
+    }
     if (debugStats && n % 120 == 0 && gEngine.running()) {
         logf("stats: captured %llu callbacks %llu underruns %llu overruns %llu | in %.4f %.4f out %.4f %.4f | default=%s",
              (unsigned long long)gEngine.capturedFrames.load(), (unsigned long long)gEngine.callbacks.load(), (unsigned long long)gEngine.underruns.load(),
@@ -955,7 +1144,7 @@ void shutdown() {
     saveSettings();
     gEngine.stop();
     // Hand Windows back to the real device so sound keeps working while PluginRack is closed.
-    if (deviceExists(gOutId) && defaultRenderDeviceId() == gSrcId) setDefaultRenderDevice(gOutId);
+    if (!apoMode() && deviceExists(gOutId) && defaultRenderDeviceId() == gSrcId) setDefaultRenderDevice(gOutId);
     for (auto &s : gSlots)
         if (s->plug) { vst3_unload(s->plug); s->plug = nullptr; }
     // Skip global destructors: some plugins crash in their own teardown threads.
@@ -973,6 +1162,8 @@ LRESULT CALLBACK MainProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             };
             gBypassBtn = mk(L"BUTTON", L"BYPASS", BS_OWNERDRAW | WS_TABSTOP, ID_BYPASS);
             gStatus = mk(L"STATIC", L"", SS_CENTERIMAGE | SS_ENDELLIPSIS, 0);
+            gModeLabel = mk(L"STATIC", L"처리 방식", SS_CENTERIMAGE, 0);
+            gModeCombo = mk(WC_COMBOBOXW, L"", CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP, ID_MODE);
             gSrcLabel = mk(L"STATIC", L"시스템 소리 장치", SS_CENTERIMAGE, 0);
             gSrcCombo = mk(WC_COMBOBOXW, L"", CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP, ID_SRC);
             gOutLabel = mk(L"STATIC", L"출력 장치", SS_CENTERIMAGE, 0);
@@ -1046,7 +1237,7 @@ LRESULT CALLBACK MainProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 SetTextColor(dc, RGB(120, 60, 0));
                 return (LRESULT)warn;
             }
-            if ((HWND)lp == gStatus) SetTextColor(dc, gEngine.running() ? kGreen : kGray);
+            if ((HWND)lp == gStatus) SetTextColor(dc, statusActive() ? kGreen : kGray);
             if ((HWND)lp == gEmpty) SetTextColor(dc, kGray);
             SetBkColor(dc, GetSysColor(COLOR_WINDOW));
             return (LRESULT)GetSysColorBrush(COLOR_WINDOW);
@@ -1055,6 +1246,7 @@ LRESULT CALLBACK MainProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             if ((HWND)lp == gGain) {
                 gGainDb = (float)SendMessageW(gGain, TBM_GETPOS, 0, 0) / 2 - 30;
                 gEngine.masterGain = std::pow(10.f, gGainDb / 20);
+                if (apoMode()) gApo.setGain(gEngine.masterGain);
                 setGainLabel();
                 if (LOWORD(wp) == TB_ENDTRACK) saveSettings();
             }
@@ -1070,8 +1262,33 @@ LRESULT CALLBACK MainProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 case ID_DOWN: { int i = selectedSlot(); moveSlot(i, i + 1); return 0; }
                 case ID_REMOVE: removeSlot(selectedSlot()); return 0;
                 case ID_BANNER:
-                    if (code == STN_CLICKED && gSrcId.empty())
+                    if (code != STN_CLICKED) return 0;
+                    if (apoMode()) {
+                        if (ApoLink::available() && gApoDevice.empty()) {
+                            std::wstring target = defaultRenderDeviceId();
+                            if (!deviceExists(target) || looksVirtual(deviceNameFor(target)))
+                                for (auto &d : gDevices)
+                                    if (!looksVirtual(d.name)) { target = d.id; break; }
+                            if (deviceExists(target)) installApo(target);
+                        }
+                    } else if (gSrcId.empty()) {
                         ShellExecuteW(hwnd, L"open", L"https://vb-audio.com/Cable/", nullptr, nullptr, SW_SHOWNORMAL);
+                    }
+                    return 0;
+                case ID_MODE:
+                    if (code == CBN_SELCHANGE) {
+                        Mode m = SendMessageW(gModeCombo, CB_GETCURSEL, 0, 0) == 0 ? Mode::Apo : Mode::Cable;
+                        if (m == gMode) return 0;
+                        if (m == Mode::Cable) neutralizeApo();
+                        gMode = m;
+                        if (m == Mode::Cable) chooseDevices(defaultRenderDeviceId());
+                        setBanner(L"");
+                        fillCombos();
+                        RECT rc;
+                        GetClientRect(hwnd, &rc);
+                        layoutMain(rc.right, rc.bottom);
+                        startEngine();
+                    }
                     return 0;
                 case ID_SRC:
                 case ID_OUT:
@@ -1081,6 +1298,16 @@ LRESULT CALLBACK MainProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                         if (k < 0) return 0;
                         size_t di = (size_t)SendMessageW(c, CB_GETITEMDATA, k, 0);
                         if (di >= gDevices.size()) return 0;
+                        if (apoMode()) {
+                            std::wstring target = gDevices[di].id;
+                            if (!gApoDevice.empty() && _wcsicmp(target.c_str(), gApoDevice.c_str()) == 0) return 0;
+                            std::wstring q = L"\"" + gDevices[di].name + L"\"에 PluginRack을 적용할까요?\n\n관리자 권한 확인 창이 뜨고, "
+                                             L"적용하는 동안 Windows 소리가 잠깐 끊겨요." +
+                                             (gApoDevice.empty() ? L"" : L"\n지금 적용된 장치는 원래 설정으로 돌아가요.");
+                            if (MessageBoxW(hwnd, q.c_str(), L"PluginRack", MB_OKCANCEL | MB_ICONQUESTION) == IDOK) installApo(target);
+                            else fillCombos();
+                            return 0;
+                        }
                         if (id == ID_SRC) {
                             std::wstring prevSrc = gSrcId;
                             gSrcId = gDevices[di].id;
@@ -1194,6 +1421,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show) {
     logf("PluginRack starting");
 
     loadSettings();
+    if (!gModeSet) gMode = ApoLink::available() ? Mode::Apo : Mode::Cable;
     gEngine.masterGain = std::pow(10.f, gGainDb / 20);
     registerClasses();
     HWND hwnd = CreateWindowExW(0, L"PluginRackMain", L"PluginRack", WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN, CW_USEDEFAULT, CW_USEDEFAULT,

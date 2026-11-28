@@ -67,9 +67,19 @@ Section "PluginRack" SecMain
   SectionIn RO
   !insertmacro CloseRunning
   SetOutPath "$INSTDIR"
+  ; An update replaces PluginRackAPO.dll, which the Windows audio engine keeps loaded: stop the audio
+  ; service for the copy (sound pauses for a moment).
+  StrCpy $1 0
+  IfFileExists "$INSTDIR\PluginRackAPO.dll" 0 +3
+    nsExec::Exec 'net stop audiosrv /y'
+    StrCpy $1 1
   File "..\build\stage\PluginRack.exe"
   File "..\build\stage\vst3scan.exe"
+  File "..\build\stage\PluginRackAPO.dll"
+  File "..\build\stage\PluginRackAPOSetup.exe"
   File "..\build\stage\README.txt"
+  StrCmp $1 1 0 +2
+    nsExec::Exec 'net start audiosrv'
   WriteUninstaller "$INSTDIR\Uninstall.exe"
   CreateShortcut "$SMPROGRAMS\${APP}.lnk" "$INSTDIR\PluginRack.exe"
   CreateShortcut "$DESKTOP\${APP}.lnk" "$INSTDIR\PluginRack.exe"
@@ -86,6 +96,12 @@ SectionEnd
 
 Section "Uninstall"
   !insertmacro CloseRunning
+  ; give the output device its original effects back and unregister the APO
+  IfFileExists "$INSTDIR\PluginRackAPOSetup.exe" 0 +2
+    ExecWait '"$INSTDIR\PluginRackAPOSetup.exe" --uninstall --quiet'
+  Delete /REBOOTOK "$INSTDIR\PluginRackAPO.dll"
+  Delete "$INSTDIR\PluginRackAPOSetup.exe"
+  Delete "$INSTDIR\PluginRackAPOSetup.log"
   Delete "$INSTDIR\PluginRack.exe"
   Delete "$INSTDIR\vst3scan.exe"
   Delete "$INSTDIR\README.txt"

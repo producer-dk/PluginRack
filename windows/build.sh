@@ -1,17 +1,16 @@
 #!/bin/zsh
-# Cross-compiles the Windows x64 build of PluginRack with mingw-w64 (brew install mingw-w64).
-# Output: windows/build/dist/PluginRack.exe + vst3scan.exe (statically linked, no DLLs needed).
+# Cross-compiles the Windows build of PluginRack (statically linked, no DLLs needed).
+#   ./build.sh               x64 (mingw-w64 GCC)   -> windows/build/dist/
+#   ARCH=arm64 ./build.sh    ARM64 (llvm-mingw)    -> windows/build/dist-arm64/
+# Output: PluginRack.exe, vst3scan.exe, PluginRackAPO.dll (the audio-engine effect), PluginRackAPOSetup.exe
 #   LIB_ONLY=1 ./build.sh   only builds the VST3 hosting library
 set -euo pipefail
 cd "$(dirname "$0")"
 ROOT=..
 source ../scripts/version.sh
 SDK=$ROOT/third_party/vst3sdk
-OBJ=build/obj
-DIST=build/dist
-mkdir -p build/obj build/dist
-CXX=x86_64-w64-mingw32-g++
-WINDRES=x86_64-w64-mingw32-windres
+source ./toolchain.sh
+mkdir -p $OBJ $DIST
 DEFS=(-DRELEASE=1 -DUNICODE -D_UNICODE -DNOMINMAX -D_WIN32_WINNT=0x0A00)
 FLAGS=(-c -O2 -std=c++17 -I$SDK -I$ROOT/shared/vst3host -Isrc $DEFS -municode)
 SDKSRCS=(
@@ -29,7 +28,7 @@ SDKSRCS=(
   $SDK/public.sdk/source/vst/hosting/parameterchanges.cpp $SDK/public.sdk/source/vst/hosting/eventlist.cpp
   $SDK/public.sdk/source/vst/hosting/processdata.cpp $SDK/public.sdk/source/vst/hosting/hostdataexchangehandler.cpp
 )
-HDRS=(src/*.h(N) $ROOT/shared/vst3host/vst3host.h)
+HDRS=(src/*.h(N) apo/*.h(N) $ROOT/shared/vst3host/vst3host.h)
 newest_hdr=$(ls -t $HDRS | head -1)
 compile() { # src obj [lang] [extra flags...]
   local s=$1 o=$2 lang=${3:-}
@@ -40,7 +39,7 @@ compile() { # src obj [lang] [extra flags...]
 }
 # MinGW has no std::aligned_alloc: build the data-exchange handler from a copy whose alignedalloc.h
 # uses _aligned_malloc/_aligned_free like MSVC (the SDK itself stays untouched).
-PATCH=build/sdkpatch
+PATCH=$OBJ/sdkpatch
 mkdir -p $PATCH/hosting $PATCH/utility
 for f in hosting/hostdataexchangehandler.cpp hosting/hostdataexchangehandler.h utility/ringbuffer.h; do
   cp -p $SDK/public.sdk/source/vst/$f $PATCH/$f
@@ -53,8 +52,8 @@ SDKSRCS=(${SDKSRCS:#*hostdataexchangehandler.cpp} $PATCH/hosting/hostdataexchang
 libobjs=()
 for s in $SDKSRCS; do o=$OBJ/sdk_${${s:t}%.*}.o; compile $s $o "" -w; libobjs+=$o; done
 compile $ROOT/shared/vst3host/vst3host.mm $OBJ/vst3host.o c++; libobjs+=$OBJ/vst3host.o
-rm -f build/obj/libvst3host.a
-x86_64-w64-mingw32-ar rcs $OBJ/libvst3host.a $libobjs
+rm -f $OBJ/libvst3host.a
+$AR rcs $OBJ/libvst3host.a $libobjs
 echo "Built $OBJ/libvst3host.a"
 [[ -n "${LIB_ONLY:-}" ]] && exit 0
 
@@ -66,8 +65,19 @@ done
 compile src/vst3scan.cpp $OBJ/vst3scan.o "" -Wall
 $WINDRES -I res -DPR_V1=${PR_VERSION_PARTS[1]} -DPR_V2=${PR_VERSION_PARTS[2]} -DPR_V3=${PR_VERSION_PARTS[3]} -DPR_BUILD=$PR_BUILD \
   "-DPR_VERSION_STR=\\\"$PR_VERSION\\\"" res/app.rc -O coff -o $OBJ/app.res
+$WINDRES apo/apotool.rc -O coff -o $OBJ/apotool.res
 LIBS=(-lole32 -loleaut32 -luuid -lcomctl32 -lcomdlg32 -lgdi32 -luser32 -lshell32 -lshlwapi -lavrt -lksuser -lwinmm -ldwmapi -luxtheme -lpropsys)
-LDFLAGS=(-static -static-libgcc -static-libstdc++ -municode )
+LDFLAGS=($LDSTATIC -municode)
 $CXX $LDFLAGS -mwindows $appobjs $OBJ/app.res $OBJ/libvst3host.a $LIBS -o $DIST/PluginRack.exe
 $CXX $LDFLAGS -mconsole $OBJ/vst3scan.o $OBJ/app_common.o $OBJ/libvst3host.a $LIBS -o $DIST/vst3scan.exe
-echo "Built $DIST/PluginRack.exe ($PR_VERSION build $PR_BUILD)"
+# APO: the system effect DLL loaded by audiodg.exe, and its (elevated) setup tool
+apoobjs=()
+for s in apo/apo.cpp apo/apo_chain.cpp; do
+  o=$OBJ/apo_${${s:t}%.*}.o; compile $s $o "" -Wall -Wno-unknown-pragmas -Iapo; apoobjs+=$o
+done
+compile apo/apotool.cpp $OBJ/apotool.o "" -Wall -Wno-unknown-pragmas -Iapo
+$CXX ${LDSTATIC} -shared $apoobjs apo/apo.def $OBJ/libvst3host.a -lole32 -loleaut32 -luuid -luser32 -lgdi32 -lshell32 -lshlwapi \
+  -o $DIST/PluginRackAPO.dll
+$CXX $LDFLAGS -mwindows $OBJ/apotool.o $OBJ/apotool.res -lole32 -loleaut32 -luuid -ladvapi32 -lshell32 -luser32 \
+  -o $DIST/PluginRackAPOSetup.exe
+echo "Built $DIST ($ARCH): PluginRack.exe, vst3scan.exe, PluginRackAPO.dll, PluginRackAPOSetup.exe ($PR_VERSION build $PR_BUILD)"

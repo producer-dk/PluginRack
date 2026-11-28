@@ -39,6 +39,13 @@ struct Slot {
     std::atomic<int> lastStatus{0};
     std::atomic<uint64_t> renders{0}, errors{0};
     HWND editor = nullptr;
+    // APO mode: this instance is a mirror for the editor; the APO runs the real one (matched by uid).
+    uint32_t uid = 0;
+    std::string lastState;          // base64 state as last saved (also sent to the APO)
+    bool apoKnown = false;          // the APO reported this slot
+    int apoCode = 0, apoLast = 0;   // prapo::SlotState, last process status
+    uint64_t apoRenders = 0, apoErrors = 0;
+    std::string apoError;
 };
 
 class Engine {

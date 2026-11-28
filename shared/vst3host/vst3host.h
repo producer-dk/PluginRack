@@ -61,6 +61,21 @@ int vst3_param_count(VST3Plugin *p);
 int vst3_param_info(VST3Plugin *p, int index, uint32_t *paramID, char *name, int nameLen);
 void vst3_param_edit(VST3Plugin *p, uint32_t paramID, double normalized);
 
+/// Parameter callbacks (paramID, normalized value).
+typedef void (*vst3_param_cb)(void *ctx, uint32_t paramID, double normalized);
+/// Called (on the thread the editor runs on) for every edit the plugin's editor makes.
+void vst3_set_edit_listener(VST3Plugin *p, vst3_param_cb cb, void *ctx);
+/// Called from vst3_idle for every output parameter the processor reported (meters etc.).
+void vst3_set_output_listener(VST3Plugin *p, vst3_param_cb cb, void *ctx);
+/// Mirror instance: its audio is processed by another instance (e.g. inside the Windows APO); its own
+/// output parameters are dropped so values forwarded with vst3_set_controller_param are not overwritten.
+void vst3_set_mirror(VST3Plugin *p, int mirror);
+/// Main thread: sets a controller parameter without notifying the processor (forwarded output values).
+void vst3_set_controller_param(VST3Plugin *p, uint32_t paramID, double normalized);
+/// Windows: makes the calling thread the "main" (UI) thread of the hosting layer. Call it before any other
+/// vst3_* function when the process' first thread is not the one that runs plugin UI/idle work (the APO).
+void vst3_set_main_thread(void);
+
 #ifdef __cplusplus
 }
 #endif

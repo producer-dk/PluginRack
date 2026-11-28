@@ -3,6 +3,14 @@
 이 프로젝트의 주요 변경 사항을 버전별로 적어요. 버전 규칙은 [Semantic Versioning](https://semver.org/lang/ko/)을 따라요.
 새 버전은 `./scripts/bump-version.sh <x.y.z|major|minor|patch>`로 시작해요.
 
+## [Unreleased]
+
+### 추가
+- Windows: APO 모드 — 가상 오디오 장치 없이 출력 장치에 바로 VST3 체인을 적용 (Windows 오디오 엔진 안에서 처리)
+  - 앱에서 적용 장치 선택(관리자 권한), 편집 창 조작 실시간 반영, 플러그인 미터·입출력 미터·상태 표시
+  - 앱을 꺼도 마지막 체인으로 계속 처리, 제거 시 장치 원래 설정 복원
+- Windows: ARM64 빌드 (`ARCH=arm64 ./windows/build.sh`, llvm-mingw 필요)
+
 ## [1.0.0] - 2026-11-28
 
 ### 추가

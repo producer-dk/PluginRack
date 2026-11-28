@@ -37,7 +37,7 @@
 #endif
 #include <windows.h>
 namespace {
-const DWORD gMainTid = GetCurrentThreadId(); // static initializers run on the UI thread
+DWORD gMainTid = GetCurrentThreadId(); // static initializers run on the UI thread (vst3_set_main_thread overrides)
 HWND gMainPostWnd = nullptr;
 constexpr UINT kRunFn = WM_APP + 0x3A1;
 LRESULT CALLBACK postWndProc(HWND h, UINT m, WPARAM w, LPARAM l) {
@@ -282,9 +282,12 @@ struct ParamQueue {
 
 struct ComponentHandler : U::Implements<U::Directly<IComponentHandler>> {
     ParamQueue *toProcessor = nullptr;
+    vst3_param_cb editListener = nullptr;
+    void *editCtx = nullptr;
     tresult PLUGIN_API beginEdit(ParamID) override { return kResultOk; }
     tresult PLUGIN_API performEdit(ParamID id, ParamValue v) override {
         if (toProcessor) toProcessor->push(id, v);
+        if (editListener) editListener(editCtx, id, v);
         return kResultOk;
     }
     tresult PLUGIN_API endEdit(ParamID) override { return kResultOk; }
@@ -338,6 +341,9 @@ struct VST3Plugin {
     int maxFrames = 0;
     bool processing = false;
     bool active = false;
+    bool mirror = false;              // processed elsewhere: ignore this instance's own output parameters
+    vst3_param_cb outputListener = nullptr;
+    void *outputCtx = nullptr;
 
     void stop() {
         std::lock_guard<std::mutex> g(gDXMutex);
@@ -620,6 +626,7 @@ int vst3_process(VST3Plugin *p, const float *inL, const float *inR, float *outL,
     memcpy(outR, o.ptrs.size() > 1 ? o.ptrs[1] : o.ptrs[0], frames * sizeof(float));
 
     // Processor -> controller (meters, gain reduction, …), applied on the main thread in vst3_idle.
+    if (p->mirror) return 0;
     int32 n = p->outChanges.getParameterCount();
     for (int32 i = 0; i < n; ++i) {
         auto *q = p->outChanges.getParameterData(i);
@@ -634,8 +641,29 @@ void vst3_idle(VST3Plugin *p) {
     p->messages.drain(); // catches anything the immediate path hasn't delivered yet (and is the only path in timer mode)
     if (gHost) gHost->dx->sendMainThreadBlocks();
     ParamID id; ParamValue v;
-    while (p->toController.pop(id, v))
+    while (p->toController.pop(id, v)) {
         if (p->controller) p->controller->setParamNormalized(id, v);
+        if (p->outputListener) p->outputListener(p->outputCtx, id, v);
+    }
+}
+
+void vst3_set_edit_listener(VST3Plugin *p, vst3_param_cb cb, void *ctx) {
+    if (!p->handler) return;
+    p->handler->editListener = cb;
+    p->handler->editCtx = ctx;
+}
+void vst3_set_output_listener(VST3Plugin *p, vst3_param_cb cb, void *ctx) { p->outputListener = cb; p->outputCtx = ctx; }
+void vst3_set_mirror(VST3Plugin *p, int mirror) { p->mirror = mirror != 0; }
+void vst3_set_controller_param(VST3Plugin *p, uint32_t paramID, double normalized) {
+    if (p->controller) p->controller->setParamNormalized(paramID, normalized);
+}
+
+void vst3_set_main_thread(void) {
+#if defined(_WIN32)
+    gMainTid = GetCurrentThreadId();
+    if (gMainPostWnd) { DestroyWindow(gMainPostWnd); gMainPostWnd = nullptr; }
+    platformInitMainThread();
+#endif
 }
 
 int vst3_editor_create(VST3Plugin *p, double *w, double *h, int *resizable, vst3_resize_cb cb, void *ctx) {
