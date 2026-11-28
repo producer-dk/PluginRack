@@ -47,6 +47,7 @@ Mode gMode = Mode::Cable;
 bool gModeSet = false;
 ApoLink gApo;
 std::wstring gApoDevice; // endpoint the APO is attached to (cached from the registry)
+bool gApoDllMismatch = false; // the installed APO DLL cannot load on this Windows (see ApoLink::installedDllMismatch)
 HWND gModeLabel, gModeCombo;
 ULONGLONG gLastEditMs = 0; // APO mode: last editor edit (the chain file is saved shortly after)
 bool apoMode() { return gMode == Mode::Apo; }
@@ -388,8 +389,9 @@ void updateStatus() {
     std::wstring t;
     if (apoMode()) {
         wchar_t b[256];
-        if (!ApoLink::available()) t = L"○ APO 구성 요소 없음";
+        if (!ApoLink::available()) t = ApoLink::archProblem().empty() ? L"○ APO 구성 요소 없음" : L"○ 이 PC에 맞지 않는 버전이라 APO를 쓸 수 없어요";
         else if (gApoDevice.empty()) t = L"○ 아직 적용된 출력 장치 없음";
+        else if (gApoDllMismatch) t = L"⚠ 적용된 APO가 이 PC와 맞지 않아 소리가 나지 않아요";
         else if (gApo.alive()) {
             swprintf(b, 256, L"● APO 동작 중   %.1f kHz · 블록 %u", gApo.sampleRate() / 1000.0, gApo.maxFrames());
             t = b;
@@ -420,6 +422,7 @@ void fillCombos() {
     int srcSel = -1, outSel = -1;
     if (apoMode()) {
         gApoDevice = ApoLink::installedDevice();
+        gApoDllMismatch = !gApoDevice.empty() && ApoLink::installedDllMismatch();
         for (size_t i = 0; i < gDevices.size(); ++i) {
             auto &d = gDevices[i];
             bool on = !gApoDevice.empty() && _wcsicmp(d.id.c_str(), gApoDevice.c_str()) == 0;
@@ -465,12 +468,17 @@ void chooseDevices(const std::wstring &systemDefault) {
 }
 
 void updateApoBanner() {
-    if (!ApoLink::available())
+    if (!ApoLink::archProblem().empty())
+        setBanner(ApoLink::archProblem() + L" 지금은 위의 처리 방식을 \"가상 오디오 장치 경유\"로 바꿔서 쓸 수 있어요.");
+    else if (!ApoLink::available())
         setBanner(L"APO 구성 요소(PluginRackAPO.dll, PluginRackAPOSetup.exe)가 PluginRack.exe 옆에 없어요. dk PLUG-IN-RACK을 다시 설치하거나 "
                   L"위의 처리 방식을 \"가상 오디오 장치 경유\"로 바꿔 주세요.");
     else if (gApoDevice.empty())
         setBanner(L"dk PLUG-IN-RACK이 아직 어떤 출력 장치에도 적용되지 않았어요. 위의 \"적용 장치\"에서 고르거나 이 배너를 누르면 "
                   L"지금 기본 출력 장치에 적용해요(관리자 권한 필요).");
+    else if (gApoDllMismatch)
+        setBanner(L"\"" + deviceNameFor(gApoDevice) + L"\"에 적용된 APO 파일이 이 PC의 Windows와 맞지 않아 이 장치에서 소리가 나지 않아요. "
+                  L"이 배너를 누르면 이 버전으로 다시 적용해요(관리자 권한 필요).");
     else if (!gApo.isOpen())
         setBanner(L"공유 상태 폴더(C:\\ProgramData\\PluginRack)를 열 수 없어요. 적용 장치를 다시 골라 APO를 다시 설치해 주세요.");
     else
@@ -1293,7 +1301,9 @@ LRESULT CALLBACK MainProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 case ID_BANNER:
                     if (code != STN_CLICKED) return 0;
                     if (apoMode()) {
-                        if (ApoLink::available() && gApoDevice.empty()) {
+                        if (ApoLink::available() && !gApoDevice.empty() && gApoDllMismatch) {
+                            if (deviceExists(gApoDevice)) installApo(gApoDevice);
+                        } else if (ApoLink::available() && gApoDevice.empty()) {
                             std::wstring target = defaultRenderDeviceId();
                             if (!deviceExists(target) || looksVirtual(deviceNameFor(target)))
                                 for (auto &d : gDevices)
@@ -1328,8 +1338,13 @@ LRESULT CALLBACK MainProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                         size_t di = (size_t)SendMessageW(c, CB_GETITEMDATA, k, 0);
                         if (di >= gDevices.size()) return 0;
                         if (apoMode()) {
+                            if (!ApoLink::available()) { // the banner says why (e.g. x64 build on Windows on ARM)
+                                updateApoBanner();
+                                fillCombos();
+                                return 0;
+                            }
                             std::wstring target = gDevices[di].id;
-                            if (!gApoDevice.empty() && _wcsicmp(target.c_str(), gApoDevice.c_str()) == 0) return 0;
+                            if (!gApoDevice.empty() && _wcsicmp(target.c_str(), gApoDevice.c_str()) == 0 && !gApoDllMismatch) return 0;
                             std::wstring q = L"\"" + gDevices[di].name + L"\"에 dk PLUG-IN-RACK을 적용할까요?\n\n관리자 권한 확인 창이 뜨고, "
                                              L"적용하는 동안 Windows 소리가 잠깐 끊겨요." +
                                              (gApoDevice.empty() ? L"" : L"\n지금 적용된 장치는 원래 설정으로 돌아가요.");

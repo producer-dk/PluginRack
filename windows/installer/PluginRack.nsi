@@ -57,6 +57,13 @@ Function .onInit
     MessageBox MB_ICONSTOP "${APP}은 64비트 Windows 10/11에서만 실행돼요."
     Abort
   ${EndIf}
+!ifndef HAVE_ARM64
+  ; the Windows audio engine on ARM cannot load the x64 APO: the output device would go silent
+  ${If} ${IsNativeARM64}
+    MessageBox MB_ICONSTOP "이 설치 프로그램에는 ARM64용 ${APP}이 들어 있지 않아요. ARM64용(windows-arm64.zip)을 받아 주세요."
+    Abort
+  ${EndIf}
+!endif
   SetRegView 64
 FunctionEnd
 
@@ -82,10 +89,22 @@ Section "${APP}" SecMain
   IfFileExists "$INSTDIR\PluginRackAPO.dll" 0 +3
     nsExec::Exec 'net stop audiosrv /y'
     StrCpy $1 1
-  File "..\build\stage\PluginRack.exe"
-  File "..\build\stage\vst3scan.exe"
-  File "..\build\stage\PluginRackAPO.dll"
-  File "..\build\stage\PluginRackAPOSetup.exe"
+  ; Windows on ARM gets the native ARM64 build: its audio engine (audiodg.exe) can only load an ARM64 APO.
+!ifdef HAVE_ARM64
+  ${If} ${IsNativeARM64}
+    File "..\build\stage-arm64\PluginRack.exe"
+    File "..\build\stage-arm64\vst3scan.exe"
+    File "..\build\stage-arm64\PluginRackAPO.dll"
+    File "..\build\stage-arm64\PluginRackAPOSetup.exe"
+  ${Else}
+!endif
+    File "..\build\stage\PluginRack.exe"
+    File "..\build\stage\vst3scan.exe"
+    File "..\build\stage\PluginRackAPO.dll"
+    File "..\build\stage\PluginRackAPOSetup.exe"
+!ifdef HAVE_ARM64
+  ${EndIf}
+!endif
   File "..\build\stage\README.txt"
   StrCmp $1 1 0 +2
     nsExec::Exec 'net start audiosrv'

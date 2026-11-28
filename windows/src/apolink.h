@@ -10,8 +10,13 @@ struct Slot;
 
 class ApoLink {
 public:
-    /// PluginRackAPOSetup.exe ships next to PluginRack.exe.
+    /// PluginRackAPOSetup.exe and a PluginRackAPO.dll this Windows can load ship next to PluginRack.exe.
     static bool available();
+    /// Why the APO next to PluginRack.exe cannot be used on this PC (x64 build on Windows on ARM), or "".
+    static std::wstring archProblem();
+    /// The APO DLL installed in Program Files is built for another architecture than this Windows, so the
+    /// audio engine cannot load it and the device it is applied to plays nothing.
+    static bool installedDllMismatch();
     /// Endpoint id ("{0.0.0.00000000}.{guid}") of the output device the APO is attached to, or "".
     static std::wstring installedDevice();
     /// Runs the elevated setup tool (UAC prompt). Returns its exit code, or -1 if it did not run (e.g. cancelled).

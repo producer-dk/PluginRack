@@ -1,4 +1,5 @@
 #include "apolink.h"
+#include "../apo/apo_arch.h"
 #include "audio.h"
 #include "common.h"
 
@@ -23,8 +24,24 @@ bool valueHasClsid(HKEY k, const wchar_t *name) {
 } // namespace
 
 bool ApoLink::available() {
+    std::wstring dll = exeDir() + L"\\PluginRackAPO.dll";
     return GetFileAttributesW((exeDir() + L"\\PluginRackAPOSetup.exe").c_str()) != INVALID_FILE_ATTRIBUTES &&
-           GetFileAttributesW((exeDir() + L"\\PluginRackAPO.dll").c_str()) != INVALID_FILE_ATTRIBUTES;
+           GetFileAttributesW(dll.c_str()) != INVALID_FILE_ATTRIBUTES && prapo::dllFitsThisPc(dll);
+}
+
+std::wstring ApoLink::archProblem() {
+    std::wstring dll = exeDir() + L"\\PluginRackAPO.dll";
+    if (prapo::dllFitsThisPc(dll)) return {};
+    std::wstring pc = prapo::machineName(prapo::nativeMachine()), app = prapo::machineName(prapo::fileMachine(dll));
+    return L"이 PC는 " + pc + L" Windows인데 이 dk PLUG-IN-RACK은 " + app + L"용이라 출력 장치에 바로 적용(APO)할 수 없어요. " + pc +
+           L"용을 받아 주세요(설치 프로그램 1.1.1 이상은 알아서 맞는 버전을 설치해요).";
+}
+
+bool ApoLink::installedDllMismatch() {
+    wchar_t pf[MAX_PATH];
+    DWORD n = GetEnvironmentVariableW(L"ProgramW6432", pf, MAX_PATH);
+    std::wstring dll = (n && n < MAX_PATH ? std::wstring(pf) : std::wstring(L"C:\\Program Files")) + L"\\PluginRack\\PluginRackAPO.dll";
+    return !prapo::dllFitsThisPc(dll);
 }
 
 std::wstring ApoLink::installedDevice() {

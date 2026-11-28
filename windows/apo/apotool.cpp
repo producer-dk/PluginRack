@@ -5,6 +5,7 @@
 // the mode effect (MFX) of the default output device (backing up what was there), restarts Audiosrv.
 #include "apo_defs.h"
 #include "apo_shared.h"
+#include "apo_arch.h"
 #include <audioclient.h>
 #include <functiondiscoverykeys_devpkey.h>
 #include <aclapi.h>
@@ -377,13 +378,19 @@ static bool install(const std::wstring &endpointId) {
   Endpoint ep;
   if (!findEndpoint(endpointId, ep)) { logf(L"출력 장치를 찾지 못했어요."); return false; }
   logf(L"장치: %s", ep.name.c_str());
+  std::wstring src = exeDir() + L"\\PluginRackAPO.dll";
+  if (!prapo::dllFitsThisPc(src)) {
+    logf(L"이 PC는 %s Windows인데 이 dk PLUG-IN-RACK은 %s용이라 Windows 오디오 엔진이 APO를 불러올 수 없어요.",
+         prapo::machineName(prapo::nativeMachine()), prapo::machineName(prapo::fileMachine(src)));
+    logf(L"%s용 dk PLUG-IN-RACK을 받아 주세요. 장치 설정은 바꾸지 않았어요.", prapo::machineName(prapo::nativeMachine()));
+    return false;
+  }
   CreateDirectoryW(installDir().c_str(), nullptr);
   CreateDirectoryW(dataDir().c_str(), nullptr);
   runHidden(L"icacls \"" + dataDir() + L"\" /grant *S-1-1-0:(OI)(CI)M /T /Q");
   installTestPlugins();
   controlAudiosrv(false);
   restoreAll(); // PluginRack runs on one device at a time: give any other device its original effects back
-  std::wstring src = exeDir() + L"\\PluginRackAPO.dll";
   bool ok = true;
   if (_wcsicmp(src.c_str(), dllPath().c_str()) != 0) ok = copyFileRetry(src, dllPath());
   ok = ok && registerCom();

@@ -33,3 +33,5 @@ APO가 동작하지 않는 장치용이에요. VB-CABLE(무료)이 필요해요:
 
 설정과 플러그인 상태는 %APPDATA%\PluginRack 에 저장돼요(APO용 상태는 C:\ProgramData\PluginRack).
 요구 사항: 64비트 Windows 10/11, VST3 플러그인(64비트)
+Windows on ARM(Snapdragon 등 ARM PC): 설치 프로그램이 ARM64용을 알아서 설치해요. 포터블은 windows-arm64.zip을 쓰세요.
+  x64용(windows.zip)은 ARM PC에서 APO를 쓸 수 없어요. 플러그인도 ARM64를 지원해야 불러올 수 있어요.

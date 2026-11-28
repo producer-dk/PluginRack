@@ -5,11 +5,18 @@
 
 ## [Unreleased]
 
+## [1.1.1] - 2026-11-29
+
 ### 추가
 - macOS: Mac App Store용 샌드박스 빌드 — AU를 별도 프로세스에서 불러와 iLok 보호 플러그인도 동작, VST3는 제외
   (`mac/app-store/build-app-store.sh`, 로컬 시험판 `prepare-sandbox-preview.sh`)
 
 ### 수정
+- Windows on ARM: 1.1.0 설치 프로그램(x64 전용)으로 설치하면 APO를 적용한 출력 장치에서 소리가 나지 않던 문제
+  (ARM64 Windows 오디오 엔진은 x64 APO를 불러오지 못해요)
+  - 설치 프로그램이 x64와 ARM64를 모두 담고, ARM PC에는 ARM64용을 설치해요.
+  - x64용 앱과 설정 도구는 ARM PC에서 APO를 적용하지 않고 ARM64용을 받으라고 안내해요.
+  - 이미 맞지 않는 APO가 적용돼 있으면 앱이 경고하고, 배너를 눌러 다시 적용할 수 있어요.
 - macOS: 출력 장치나 샘플레이트가 바뀌어 플러그인을 다시 준비할 때 AU를 새 엔진으로 옮기지 않고 기존 엔진을 재사용
 
 ## [1.1.0] - 2026-11-28
