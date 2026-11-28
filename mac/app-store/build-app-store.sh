@@ -42,6 +42,9 @@ cp app-store/AppStore.entitlements "$ENT"
 /usr/libexec/PlistBuddy -c "Add :com.apple.application-identifier string $TEAM_ID.$BUNDLE_ID" \
                         -c "Add :com.apple.developer.team-identifier string $TEAM_ID" "$ENT"
 
+# App Store processing rejects extended attributes inside the bundle (error 91109), e.g. the quarantine flag on a
+# provisioning profile from ~/Downloads. Strip them all before signing.
+xattr -cr "$APP"
 codesign --force --timestamp --sign "$APP_SIGN" --entitlements "$ENT" "$APP"
 codesign --verify --deep --strict "$APP"
 productbuild --component "$APP" /Applications --sign "$INSTALLER_SIGN" "$PKG"
