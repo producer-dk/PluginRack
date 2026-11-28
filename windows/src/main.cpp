@@ -23,6 +23,7 @@ namespace {
 
 constexpr wchar_t productName[] = L"dk PLUG-IN-RACK";
 constexpr wchar_t producerYouTube[] = L"https://www.youtube.com/@Producerdk";
+constexpr wchar_t producerInstagram[] = L"https://www.instagram.com/4delight/";
 
 // ---------------------------------------------------------------- state
 HINSTANCE gInst;
@@ -1452,12 +1453,13 @@ LRESULT CALLBACK MainProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 POINT pt;
                 GetCursorPos(&pt);
                 ScreenToClient(hwnd, &pt);
-                if (PtInRect(&gFace.youtube, pt) || PtInRect(&gFace.brand, pt)) { SetCursor(LoadCursorW(nullptr, IDC_HAND)); return TRUE; }
+                if (PtInRect(&gFace.youtube, pt) || PtInRect(&gFace.instagram, pt) || PtInRect(&gFace.brand, pt)) { SetCursor(LoadCursorW(nullptr, IDC_HAND)); return TRUE; }
             }
             break;
         case WM_LBUTTONUP: {
             POINT pt{GET_X_LPARAM(lp), GET_Y_LPARAM(lp)};
             if (PtInRect(&gFace.youtube, pt)) ShellExecuteW(hwnd, L"open", producerYouTube, nullptr, nullptr, SW_SHOWNORMAL);
+            else if (PtInRect(&gFace.instagram, pt)) ShellExecuteW(hwnd, L"open", producerInstagram, nullptr, nullptr, SW_SHOWNORMAL);
             else if (PtInRect(&gFace.brand, pt)) showAbout(hwnd);
             return 0;
         }

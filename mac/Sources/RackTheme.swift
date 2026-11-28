@@ -221,7 +221,23 @@ struct BrassKnob: View {
     }
 }
 
-/// "dk PLUG-IN-RACK" wordmark + YouTube + credit, along the bottom of the face.
+/// Instagram mark: warm gradient tile with the camera outline.
+struct InstagramGlyph: View {
+    var body: some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: 5)
+                .fill(LinearGradient(colors: [Rack.hex(0xfeda75), Rack.hex(0xfa7e1e), Rack.hex(0xd62976), Rack.hex(0x962fbf),
+                                              Rack.hex(0x4f5bd5)], startPoint: .bottomLeading, endPoint: .topTrailing))
+            RoundedRectangle(cornerRadius: 3.5).stroke(.white, lineWidth: 1.5).frame(width: 12, height: 12)
+            Circle().stroke(.white, lineWidth: 1.5).frame(width: 5.5, height: 5.5)
+            Circle().fill(.white).frame(width: 1.8, height: 1.8).offset(x: 3.4, y: -3.4)
+        }
+        .frame(width: 19, height: 19)
+        .accessibilityLabel("Instagram")
+    }
+}
+
+/// "dk PLUG-IN-RACK" wordmark + YouTube + Instagram + credit, along the bottom of the face.
 struct RackFooter: View {
     var body: some View {
         HStack(spacing: 14) {
@@ -234,6 +250,8 @@ struct RackFooter: View {
                 }
             }
             .help("Producer dk YouTube")
+            Link(destination: URL(string: "https://www.instagram.com/4delight/")!) { InstagramGlyph() }
+                .help("Producer dk Instagram")
             Spacer()
             (Text("Produced by ").foregroundStyle(Rack.inkDim) + Text("Producer dk").foregroundStyle(Rack.brassHi).bold())
                 .font(.system(size: 13))

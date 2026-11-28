@@ -28,6 +28,7 @@ struct FaceLayout {
     int scale96 = 96;  // DPI
     std::wstring chainHint;
     RECT youtube{};    // filled in by paintFace: hit areas
+    RECT instagram{};
     RECT brand{};
 };
 

@@ -22,7 +22,7 @@ const unsigned kFace[4] = {0x2a69b8, 0x1a4c92, 0x10346b, 0x0a2350};
 const unsigned kEdge = 0x061a3d, kPlaqueTop = 0x4f86c8, kPlaqueBottom = 0x1d4580, kRowTop = 0x1a3e74, kRowBottom = 0x0d244a,
                kButtonTop = 0x2c4d7c, kButtonBottom = 0x142a4c, kBrassV = 0xe3b46c, kBrassHiV = 0xffe7b8, kBrassLoV = 0x8a5a2a;
 
-float sc(int v, int dpi) { return v * dpi / 96.0f; }
+float sc(float v, int dpi) { return v * dpi / 96.0f; }
 
 void roundRect(GraphicsPath &p, RectF r, float rad) {
     float d = std::min(rad * 2, std::min(r.Width, r.Height));
@@ -202,6 +202,25 @@ void paintFace(HDC dc, int w, int h, FaceLayout &l, HFONT plaqueFont, HFONT smal
                          PointF(yx + yw * 0.68f, yy + yh * 0.5f)};
         SolidBrush white(Color(255, 255, 255, 255));
         gg.g.FillPolygon(&white, tri, 3);
+        // Instagram: warm gradient tile with the camera outline
+        int is = (int)sc(19, dpi), ix = l.youtube.right + (int)sc(10, dpi), iy = (f.top + f.bottom - is) / 2;
+        l.instagram = RECT{ix, iy, ix + is, iy + is};
+        RectF ir = F(l.instagram);
+        GraphicsPath ip;
+        roundRect(ip, ir, sc(5, dpi));
+        LinearGradientBrush ib(PointF(ir.X, ir.Y + ir.Height + 1), PointF(ir.X + ir.Width + 1, ir.Y), C(0xfeda75), C(0x4f5bd5));
+        Color icols[] = {C(0xfeda75), C(0xfa7e1e), C(0xd62976), C(0x962fbf), C(0x4f5bd5)};
+        REAL ipos[] = {0, 0.25f, 0.5f, 0.75f, 1};
+        ib.SetInterpolationColors(icols, ipos, 5);
+        gg.g.FillPath(&ib, &ip);
+        Pen wp(Color(255, 255, 255, 255), sc(1.5f, dpi));
+        float cx = ir.X + ir.Width / 2, cy = ir.Y + ir.Height / 2, body = sc(12, dpi), lens = sc(5.5f, dpi);
+        GraphicsPath cam;
+        roundRect(cam, RectF(cx - body / 2, cy - body / 2, body, body), sc(3.5f, dpi));
+        gg.g.DrawPath(&wp, &cam);
+        gg.g.DrawEllipse(&wp, cx - lens / 2, cy - lens / 2, lens, lens);
+        float dot = sc(1.8f, dpi);
+        gg.g.FillEllipse(&white, cx + sc(3.4f, dpi) - dot / 2, cy - sc(3.4f, dpi) - dot / 2, dot, dot);
     }
     int cw = textWidth(dc, L"Producer dk", plaqueFont);
     RECT c1{f.left, f.top, f.right - m - cw - (int)sc(4, dpi), f.bottom};
