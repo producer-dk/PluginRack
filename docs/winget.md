@@ -58,5 +58,7 @@ winget으로 설치하면 브라우저에서 받은 파일이 아니라서, 서�
 
 ## 참고
 
+- 등록이 끝나면 README "설치" 섹션의 "winget 등록을 준비하고 있어요" 안내 줄을 지워요.
+
 - SignPath 서명을 켜면 설치 파일 해시가 바뀌지만, 버전마다 새로 계산하니 따로 할 일은 없어요.
 - 매니페스트 형식: https://github.com/microsoft/winget-pkgs/tree/master/doc/manifest

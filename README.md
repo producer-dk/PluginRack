@@ -19,6 +19,21 @@ macOS와 Windows를 지원해요.
 공통 기능: BYPASS(Space), 플러그인별 켜기/끄기, 드래그로 순서 변경, 플러그인 편집 창, 체인과 플러그인 상태 자동 저장,
 시스템 출력 장치와 앱 출력 장치 양방향 동기화.
 
+## 설치
+
+- **macOS:** [다운로드](https://github.com/producer-dk/PluginRack/releases/latest)에서 `.dmg`를 받아요.
+- **Windows:** [다운로드](https://github.com/producer-dk/PluginRack/releases/latest)에서 `windows-setup.exe`를 받거나,
+  winget으로 설치해요(명령 프롬프트나 PowerShell).
+
+  ```
+  winget install ProducerDK.PluginRack
+  ```
+
+  > winget 등록을 준비하고 있어요. 등록이 끝나기 전에는 위 명령으로 찾을 수 없어요.
+
+  업데이트는 `winget upgrade ProducerDK.PluginRack`, 제거는 `winget uninstall ProducerDK.PluginRack`이에요.
+  winget으로 설치하면 브라우저 다운로드 때 뜨는 SmartScreen 경고가 나오지 않아요.
+
 ## 폴더 구조
 
 ```
