@@ -20,8 +20,12 @@ preview="$temp/Preview.app"
 ditto --noextattr --norsrc "$src" "$preview"
 rm -f "$preview/Contents/MacOS/vst3scan"
 info="$preview/Contents/Info.plist"
-/usr/libexec/PlistBuddy -c 'Set :CFBundleIdentifier local.pluginrack.app.sandboxpreview' \
-    -c 'Set :CFBundleDisplayName dk PLUG-IN-RACK Sandbox Preview' "$info"
-codesign --force --sign - --entitlements "$here/AppStore.entitlements" "$preview"
+/usr/libexec/PlistBuddy -c 'Set :CFBundleIdentifier local.pluginrack.app.sandboxpreview' "$info"
+# PREVIEW_NAME: window/menu name (default marks it as a preview; set "dk PLUG-IN-RACK" for store screenshots)
+/usr/libexec/PlistBuddy -c "Set :CFBundleDisplayName ${PREVIEW_NAME:-dk PLUG-IN-RACK Sandbox Preview}" "$info"
+# Pin the designated requirement to the bundle id: ad-hoc signatures change every build, and macOS ties the
+# system audio recording permission to it, so an unpinned rebuild asks again (and stalls audio until answered).
+codesign --force --sign - -r='designated => identifier "local.pluginrack.app.sandboxpreview"' \
+    --entitlements "$here/AppStore.entitlements" "$preview"
 codesign --verify --deep --strict "$preview"
 ditto --noextattr --norsrc "$preview" "$dest"

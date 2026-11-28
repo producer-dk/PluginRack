@@ -78,17 +78,35 @@ final class RackModel: ObservableObject {
                 }
             }
         }
-        if let dir = ProcessInfo.processInfo.environment["PR_SNAPSHOT_DIR"] { // test hook: PNG of each editor after 20 s
+        if var dir = ProcessInfo.processInfo.environment["PR_SNAPSHOT_DIR"] { // test hook: PNG of each window after 20 s
+            if dir == "tmp" { dir = NSTemporaryDirectory() } // sandboxed builds can only write into their container
+            if let size = ProcessInfo.processInfo.environment["PR_SNAPSHOT_SIZE"]?.split(separator: "x").compactMap({ Double($0) }),
+               size.count == 2 { // e.g. "1040x700": main window content size for the shot
+                DispatchQueue.main.asyncAfter(deadline: .now() + 15) {
+                    NSApp.windows.first { $0.isVisible && $0.styleMask.contains(.titled) }?.setContentSize(NSSize(width: size[0], height: size[1]))
+                }
+            }
             DispatchQueue.main.asyncAfter(deadline: .now() + 20) { [weak self] in
                 guard let self else { return }
                 FileHandle.standardError.write("[snap] slots=\(self.slots.count) windows=\(self.windows.count)\n".data(using: .utf8)!)
-                for s in self.slots {
-                    guard let v = self.windows[s.id]?.contentView,
-                          let rep = v.bitmapImageRepForCachingDisplay(in: v.bounds) else { continue }
+                func snap(_ v: NSView, _ name: String) {
+                    // Always 2x (App Store screenshots), whatever the display's scale.
+                    guard let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(v.bounds.width * 2),
+                                                     pixelsHigh: Int(v.bounds.height * 2), bitsPerSample: 8, samplesPerPixel: 4,
+                                                     hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB,
+                                                     bytesPerRow: 0, bitsPerPixel: 0) else { return }
+                    rep.size = v.bounds.size
                     v.cacheDisplay(in: v.bounds, to: rep)
-                    let url = URL(fileURLWithPath: dir).appendingPathComponent(s.name.replacingOccurrences(of: " ", with: "_") + ".png")
+                    let url = URL(fileURLWithPath: dir).appendingPathComponent(name.replacingOccurrences(of: " ", with: "_") + ".png")
                     try? rep.representation(using: .png, properties: [:])?.write(to: url)
                     FileHandle.standardError.write("[snap] \(url.path) \(Int(v.bounds.width))x\(Int(v.bounds.height))\n".data(using: .utf8)!)
+                }
+                for s in self.slots {
+                    if let v = self.windows[s.id]?.contentView { snap(v, s.name) }
+                }
+                let editors = Set(self.windows.values.map { ObjectIdentifier($0) })
+                for w in NSApp.windows where w.isVisible && !editors.contains(ObjectIdentifier(w)) {
+                    if let v = w.contentView?.superview ?? w.contentView { snap(v, "main-window") } // superview: include the title bar
                 }
             }
         }
