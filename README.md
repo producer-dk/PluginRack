@@ -108,5 +108,6 @@ GitHub Actions(`.github/workflows/build.yml`)가 push와 PR마다 두 플랫폼 
 
 ## 라이선스
 
+- PluginRack: MIT 라이선스 (`LICENSE`)
 - VST3 SDK: Steinberg, MIT 라이선스 (`third_party/vst3sdk`)
 - VST는 Steinberg Media Technologies GmbH의 상표예요.
