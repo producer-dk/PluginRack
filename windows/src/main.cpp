@@ -1133,32 +1133,34 @@ void layoutMain(int w, int h) {
     if (w <= 0 || h <= 0) return;
     int m = S(22);
     bool cable = !apoMode();
-    // top band: BYPASS · 처리 방식 [combo] · status / 적용 장치 [combo] (+ 시스템 소리 장치 [combo] in cable mode)
-    int y1 = S(14), y2 = S(56), ch = S(32);
-    MoveWindow(gBypassBtn, m, y1, S(110), ch, TRUE);
-    int lx = m + S(128);
-    MoveWindow(gModeLabel, lx, y1, S(76), ch, TRUE);
-    MoveWindow(gModeCombo, lx + S(80), y1 + S(2), S(280), S(300), TRUE);
-    int sx = lx + S(80) + S(280) + S(16);
-    MoveWindow(gStatus, sx, y1, std::max(S(40), w - m - sx), ch, TRUE);
-    int labelW = S(96);
-    MoveWindow(gOutLabel, m, y2, labelW, ch, TRUE);
+    // top band, a two-row grid (labels in one column, combos in the next, everything vertically centred):
+    //   [BYPASS]  MODE      [mode combo]                         status
+    //             APPLY TO  [device combo]   (cable: SOURCE [source combo])
+    RECT cr;
+    GetWindowRect(gModeCombo, &cr); // closed height of a drop-down list = its edit field
+    int rh = std::max(S(30), (int)(cr.bottom - cr.top));
+    int y1 = S(16), y2 = y1 + rh + S(10);
+    MoveWindow(gBypassBtn, m, y1, S(110), rh, TRUE);
+    int lx = m + S(110) + S(24), lw = S(84), cx = lx + lw;
+    int cw = std::clamp(w - m - cx - S(250), S(220), S(340));
+    MoveWindow(gModeLabel, lx, y1, lw, rh, TRUE);
+    MoveWindow(gModeCombo, cx, y1, cw, S(300), TRUE);
+    int sx = cx + cw + S(16);
+    MoveWindow(gStatus, sx, y1, std::max(S(40), w - m - sx), rh, TRUE);
+    MoveWindow(gOutLabel, lx, y2, lw, rh, TRUE);
+    MoveWindow(gOutCombo, cx, y2, cw, S(300), TRUE);
     ShowWindow(gSrcLabel, cable ? SW_SHOW : SW_HIDE);
     ShowWindow(gSrcCombo, cable ? SW_SHOW : SW_HIDE);
     if (cable) {
-        int avail = w - 2 * m - labelW - S(20) - S(120);
-        int cw = std::max(S(160), avail / 2);
-        MoveWindow(gOutCombo, m + labelW, y2 + S(2), cw, S(300), TRUE);
-        int x2 = m + labelW + cw + S(20);
-        MoveWindow(gSrcLabel, x2, y2, S(120), ch, TRUE);
-        MoveWindow(gSrcCombo, x2 + S(120), y2 + S(2), std::max(S(160), w - m - x2 - S(120)), S(300), TRUE);
-    } else {
-        MoveWindow(gOutCombo, m + labelW, y2 + S(2), std::min(S(420), w - 2 * m - labelW), S(300), TRUE);
+        int x2 = cx + cw + S(24), sw = S(70);
+        MoveWindow(gSrcLabel, x2, y2, sw, rh, TRUE);
+        MoveWindow(gSrcCombo, x2 + sw, y2, std::max(S(160), w - m - x2 - sw), S(300), TRUE);
     }
     SetWindowTextW(gOutLabel, cable ? L"OUTPUT" : L"APPLY TO");
     InvalidateRect(gOutLabel, nullptr, FALSE);
-    gFace.top = RECT{0, 0, w, S(100)};
-    int y = S(112);
+    int topBottom = y2 + rh + S(14);
+    gFace.top = RECT{0, 0, w, topBottom};
+    int y = topBottom + S(12);
     if (!gBannerText.empty()) {
         MoveWindow(gBanner, m, y, w - 2 * m, S(52), TRUE);
         y += S(62);
