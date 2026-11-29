@@ -1439,6 +1439,15 @@ void onUpdateProgress(WPARAM wp, LPARAM lp) {
         gUpdateBusy.clear();
         refreshFooter();
         if (!error.empty()) MessageBoxW(gMain, error.c_str(), tr(L"Update", L"업데이트"), MB_ICONWARNING);
+        else { // the UAC prompt was declined (or Windows cancelled it): say so instead of silently going back
+            logf("update installer: UAC declined");
+            MessageBoxW(gMain,
+                        tr(L"The update wasn't installed because Windows' permission prompt was declined.\n\n"
+                           L"Click the Update button at the bottom to try again.",
+                           L"Windows 권한 요청이 취소돼서 업데이트를 설치하지 않았어요.\n\n"
+                           L"다시 하려면 화면 아래 Update 버튼을 눌러 주세요."),
+                        tr(L"Update", L"업데이트"), MB_ICONINFORMATION);
+        }
         return;
     }
     gUpdateBusy.clear();
