@@ -1,0 +1,324 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>dk PLUG-IN-RACK</title>
+<meta name="description" content="Run every sound on your Mac or Windows PC through your own AU / VST3 plug-ins. 컴퓨터에서 나는 모든 소리에 내 플러그인을 걸어요.">
+<meta property="og:title" content="dk PLUG-IN-RACK">
+<meta property="og:description" content="Run every sound on your computer through your own plug-ins. · 컴퓨터에서 나는 모든 소리에, 내 플러그인을.">
+<meta property="og:image" content="https://producer-dk.github.io/PluginRack/app.jpg">
+<meta property="og:type" content="website">
+<link rel="icon" href="favicon.png">
+<style>
+  :root {
+    --bg0: #070d1f; --bg1: #0f2350; --bg2: #1c4182;
+    --panel: rgba(20, 44, 92, .55); --line: rgba(140, 180, 255, .18);
+    --text: #eef3ff; --muted: #a9b8d8; --gold: #e0bd72; --gold2: #b88c3a; --green: #3ee08a;
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0; color: var(--text); line-height: 1.55;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", Roboto, sans-serif;
+    background: radial-gradient(1200px 700px at 50% -10%, var(--bg2), transparent 70%), linear-gradient(var(--bg0), var(--bg1) 60%, var(--bg0));
+    min-height: 100vh;
+  }
+  a { color: inherit; }
+  .wrap { max-width: 1040px; margin: 0 auto; padding: 0 22px; }
+
+  header.top { display: flex; align-items: center; justify-content: space-between; padding: 18px 0; }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 800; letter-spacing: .02em; text-decoration: none; }
+  .brand img { width: 30px; height: 30px; border-radius: 7px; }
+  .brand b { color: var(--gold); }
+  .lang { display: flex; border: 1px solid var(--line); border-radius: 999px; overflow: hidden; }
+  .lang button { background: none; border: 0; color: var(--muted); font: inherit; font-size: 13px; padding: 5px 12px; cursor: pointer; }
+  .lang button[aria-pressed="true"] { background: rgba(224, 189, 114, .16); color: var(--gold); }
+
+  .hero { text-align: center; padding: 36px 0 10px; }
+  .hero img.icon { width: 96px; height: 96px; border-radius: 22px; box-shadow: 0 12px 40px rgba(0,0,0,.45); }
+  h1 { font-size: clamp(30px, 5.4vw, 54px); line-height: 1.15; margin: 22px 0 12px; letter-spacing: -.01em; }
+  .sub { color: var(--gold); font-size: clamp(16px, 2.2vw, 20px); margin: 0 auto; max-width: 640px; }
+
+  .cta { margin: 32px 0 8px; display: flex; flex-direction: column; align-items: center; gap: 10px; }
+  .btn {
+    display: inline-flex; align-items: center; gap: 12px; text-decoration: none; font-weight: 700; font-size: 18px;
+    padding: 15px 28px; border-radius: 14px; color: #1a1406;
+    background: linear-gradient(#f0d394, var(--gold) 55%, var(--gold2)); box-shadow: 0 8px 26px rgba(224, 189, 114, .25), inset 0 1px 0 rgba(255,255,255,.5);
+  }
+  .btn:hover { filter: brightness(1.06); }
+  .btn svg { width: 22px; height: 22px; }
+  .btn.ghost { background: rgba(255,255,255,.04); color: var(--text); border: 1px solid var(--line); box-shadow: none; font-size: 15px; padding: 11px 20px; }
+  .req { color: var(--muted); font-size: 14px; }
+  .other { color: var(--muted); font-size: 14px; }
+  .other a { color: var(--text); }
+  .btn .ver { display: inline-block; margin-left: 2px; color: rgba(26, 20, 6, .6); font-weight: 600; font-size: 14px; }
+
+  .notice {
+    max-width: 640px; margin: 22px auto 0; text-align: left; border: 1px solid rgba(224, 189, 114, .35);
+    background: rgba(224, 189, 114, .07); border-radius: 14px; padding: 16px 20px; font-size: 15px;
+  }
+  .notice strong { color: var(--gold); }
+  .notice ol { margin: 8px 0 0; padding-left: 20px; }
+  .notice .why { color: var(--muted); font-size: 13.5px; margin: 8px 0 0; }
+
+  .shot { margin: 44px auto 0; max-width: 960px; }
+  .shot img { width: 100%; display: block; border-radius: 14px; box-shadow: 0 30px 80px rgba(0,0,0,.55); border: 1px solid var(--line); }
+
+  .flow { text-align: center; color: var(--muted); font-size: 15px; margin: 22px 0 0; }
+  .flow b { color: var(--text); font-weight: 600; }
+
+  .features { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin: 48px 0; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 20px; }
+  .card h3 { margin: 0 0 6px; font-size: 17px; }
+  .card p { margin: 0; color: var(--muted); font-size: 14.5px; }
+
+  h2 { font-size: 22px; margin: 0 0 16px; }
+  .platforms { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .platform { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 22px; display: flex; flex-direction: column; gap: 12px; }
+  .platform.mine { border-color: rgba(224, 189, 114, .55); }
+  .platform h3 { margin: 0; font-size: 18px; display: flex; align-items: center; gap: 8px; }
+  .platform .tag { font-size: 12px; color: var(--gold); border: 1px solid rgba(224,189,114,.5); border-radius: 999px; padding: 1px 8px; font-weight: 600; }
+  .platform ul { margin: 0; padding-left: 18px; color: var(--muted); font-size: 14.5px; }
+  .platform .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: auto; }
+  code.cmd { display: flex; align-items: center; justify-content: space-between; gap: 10px; background: rgba(0,0,0,.35); border: 1px solid var(--line); border-radius: 10px; padding: 9px 12px; font-size: 13.5px; font-family: ui-monospace, Menlo, Consolas, monospace; }
+  code.cmd button { background: none; border: 1px solid var(--line); border-radius: 7px; color: var(--muted); font: inherit; font-size: 12px; padding: 2px 8px; cursor: pointer; }
+  .small { font-size: 13px; color: var(--muted); }
+
+  footer { border-top: 1px solid var(--line); margin-top: 56px; padding: 26px 0 40px; color: var(--muted); font-size: 14px; display: flex; flex-wrap: wrap; gap: 10px 22px; justify-content: space-between; }
+  footer nav { display: flex; flex-wrap: wrap; gap: 8px 18px; }
+  footer a { color: var(--muted); text-decoration: none; }
+  footer a:hover { color: var(--text); }
+
+  [hidden] { display: none !important; }
+  @media (max-width: 760px) {
+    .features, .platforms { grid-template-columns: 1fr; }
+    .btn { font-size: 16px; padding: 13px 22px; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <a class="brand" href="./"><img src="favicon.png" alt=""><span><b>dk</b> PLUG-IN-RACK</span></a>
+    <div class="lang" role="group" aria-label="Language">
+      <button type="button" data-set-lang="en" aria-pressed="true">English</button>
+      <button type="button" data-set-lang="ko" aria-pressed="false">한국어</button>
+    </div>
+  </header>
+
+  <section class="hero">
+    <img class="icon" src="icon-256.png" alt="dk PLUG-IN-RACK icon">
+    <h1 data-t="title">Every sound on your computer, through your own plug-ins</h1>
+    <p class="sub" data-t="sub">Chain AU / VST3 effects on system-wide audio and compare instantly with BYPASS.</p>
+
+    <div class="cta">
+      <!-- Filled in by the script for the visitor's OS; this is the no-script fallback. -->
+      <a class="btn" id="main-btn" href="https://github.com/producer-dk/PluginRack/releases/latest">
+        <span id="main-icon"></span><span id="main-label" data-t="dlAll">Download</span><span class="ver" id="ver"></span>
+      </a>
+      <div class="req" id="main-req"></div>
+      <div class="other" id="other"></div>
+      <div class="other" id="mobile-note" hidden data-t="mobile">dk PLUG-IN-RACK is a desktop app for Mac and Windows. Open this page on your computer to download it.</div>
+    </div>
+
+    <div class="notice" id="smartscreen" hidden>
+      <strong data-t="ssTitle">If "Windows protected your PC" appears</strong>
+      <ol>
+        <li data-t-html="ss1">Click <b>More info</b>.</li>
+        <li data-t-html="ss2">Click <b>Run anyway</b>.</li>
+      </ol>
+      <p class="why" data-t="ssWhy">The installer isn't code-signed yet, so Windows shows this for new apps. It's open source and built on GitHub.</p>
+    </div>
+  </section>
+
+  <div class="shot"><img src="app.jpg" alt="dk PLUG-IN-RACK window with a chain of five plug-ins" width="1600" height="1028"></div>
+  <p class="flow" data-t-html="flow"><b>System audio</b> → plug-in 1 → plug-in 2 → … → <b>your speakers / headphones</b></p>
+
+  <section class="features">
+    <div class="card"><h3 data-t="f1t">Whole system</h3><p data-t="f1">YouTube, music apps, games: anything that plays sound goes through your chain.</p></div>
+    <div class="card"><h3 data-t="f2t">Your plug-ins</h3><p data-t="f2">Use the EQ, compressor or room correction you already own. AU and VST3 on Mac, VST3 on Windows.</p></div>
+    <div class="card"><h3 data-t="f3t">Instant A/B</h3><p data-t="f3">BYPASS with Space, turn each plug-in on or off, drag to reorder. Your chain is saved automatically.</p></div>
+  </section>
+
+  <section id="download">
+    <h2 data-t="dlHead">Download</h2>
+    <div class="platforms">
+      <div class="platform" id="p-mac">
+        <h3>macOS <span class="tag" data-t="yours" hidden>Your computer</span></h3>
+        <ul>
+          <li data-t="m1">macOS 14.4 or later, Apple Silicon (M1 or later)</li>
+          <li data-t="m2">Open the .dmg and drag the app to Applications.</li>
+          <li data-t="m3">Plug-ins: AU, VST3</li>
+        </ul>
+        <div class="row">
+          <a class="btn ghost" href="https://github.com/producer-dk/PluginRack/releases/latest/download/dk-plug-in-rack-mac.dmg" data-t="dlMac">Download for Mac (.dmg)</a>
+        </div>
+      </div>
+      <div class="platform" id="p-win">
+        <h3>Windows <span class="tag" data-t="yours" hidden>Your computer</span></h3>
+        <ul>
+          <li data-t="w1">Windows 10 / 11, 64-bit (x64 and ARM PCs)</li>
+          <li data-t="w2">The installer picks the right version for your PC.</li>
+          <li data-t="w3">Plug-ins: VST3 (64-bit)</li>
+        </ul>
+        <div class="row">
+          <a class="btn ghost" href="https://github.com/producer-dk/PluginRack/releases/latest/download/dk-plug-in-rack-windows-setup.exe" data-t="dlWin">Download for Windows (.exe)</a>
+        </div>
+        <!-- Remove "hidden" once ProducerDK.PluginRack is in winget (microsoft/winget-pkgs#491944). -->
+        <div id="winget" hidden>
+          <div class="small" data-t="winget">Or install with winget (no SmartScreen warning):</div>
+          <code class="cmd"><span>winget install ProducerDK.PluginRack</span><button type="button" id="copy" data-t="copy">Copy</button></code>
+        </div>
+      </div>
+    </div>
+    <p class="small" style="margin-top:14px"><a href="https://github.com/producer-dk/PluginRack/releases/latest" data-t="allFiles">All files and portable ZIPs (GitHub Releases)</a></p>
+  </section>
+
+  <footer>
+    <span data-t="free">Free and open source (MIT) · Produced by Producer dk</span>
+    <nav>
+      <a href="https://github.com/producer-dk/PluginRack/blob/main/docs/guide-ko.md" data-t="guide">User guide (Korean)</a>
+      <a href="https://github.com/producer-dk/PluginRack">GitHub</a>
+      <a href="https://github.com/producer-dk/PluginRack/blob/main/PRIVACY.md" data-t="privacy">Privacy</a>
+      <a href="https://github.com/producer-dk/PluginRack/issues" data-t="contact">Contact</a>
+      <a href="https://www.youtube.com/@Producerdk">YouTube</a>
+      <a href="https://www.instagram.com/4delight/">Instagram</a>
+    </nav>
+  </footer>
+</div>
+
+<script>
+(() => {
+  const REL = 'https://github.com/producer-dk/PluginRack/releases/latest';
+  const MAC = REL + '/download/dk-plug-in-rack-mac.dmg';
+  const WIN = REL + '/download/dk-plug-in-rack-windows-setup.exe';
+  const ICON = {
+    mac: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M16.4 12.6c0-2.6 2.1-3.8 2.2-3.9-1.2-1.8-3.1-2-3.7-2-1.6-.2-3.1.9-3.9.9-.8 0-2-.9-3.4-.9-1.7 0-3.3 1-4.2 2.6-1.8 3.1-.5 7.7 1.3 10.2.9 1.2 1.9 2.6 3.2 2.6 1.3-.1 1.8-.8 3.3-.8 1.6 0 2 .8 3.4.8 1.4 0 2.3-1.3 3.1-2.5 1-1.4 1.4-2.8 1.4-2.9 0 0-2.7-1-2.7-4.1zM13.9 5c.7-.9 1.2-2 1-3.2-1 0-2.3.7-3 1.6-.7.8-1.2 2-1.1 3.1 1.2.1 2.3-.6 3.1-1.5z"/></svg>',
+    win: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 5.1 10.4 4v7.3H3zm8.3-1.2L21 2.5v8.8h-9.7zM3 12.6h7.4V20L3 18.9zm8.3 0H21v8.9l-9.7-1.4z"/></svg>'
+  };
+  const T = {
+    en: {
+      htmlTitle: 'dk PLUG-IN-RACK: your plug-ins on every sound',
+      title: 'Every sound on your computer, through your own plug-ins',
+      sub: 'Chain AU / VST3 effects on system-wide audio and compare instantly with BYPASS.',
+      dlAll: 'Download', dlMacMain: 'Download for Mac', dlWinMain: 'Download for Windows',
+      reqMac: 'macOS 14.4 or later · Apple Silicon · free',
+      reqWin: 'Windows 10 / 11 · x64 and ARM · free',
+      otherMac: 'Using Windows? <a href="' + WIN + '">Download for Windows</a>',
+      otherWin: 'Using a Mac? <a href="' + MAC + '">Download for Mac</a>',
+      mobile: 'dk PLUG-IN-RACK is a desktop app for Mac and Windows. Open this page on your computer to download it.',
+      ssTitle: 'If "Windows protected your PC" appears',
+      ss1: 'Click <b>More info</b>.', ss2: 'Click <b>Run anyway</b>.',
+      ssWhy: "The installer isn't code-signed yet, so Windows shows this for new apps. It's open source and built on GitHub.",
+      flow: '<b>System audio</b> → plug-in 1 → plug-in 2 → … → <b>your speakers / headphones</b>',
+      f1t: 'Whole system', f1: 'YouTube, music apps, games: anything that plays sound goes through your chain.',
+      f2t: 'Your plug-ins', f2: 'Use the EQ, compressor or room correction you already own. AU and VST3 on Mac, VST3 on Windows.',
+      f3t: 'Instant A/B', f3: 'BYPASS with Space, turn each plug-in on or off, drag to reorder. Your chain is saved automatically.',
+      dlHead: 'Download', yours: 'Your computer',
+      m1: 'macOS 14.4 or later, Apple Silicon (M1 or later)', m2: 'Open the .dmg and drag the app to Applications.', m3: 'Plug-ins: AU, VST3',
+      w1: 'Windows 10 / 11, 64-bit (x64 and ARM PCs)', w2: 'The installer picks the right version for your PC.', w3: 'Plug-ins: VST3 (64-bit)',
+      dlMac: 'Download for Mac (.dmg)', dlWin: 'Download for Windows (.exe)',
+      winget: 'Or install with winget (no SmartScreen warning):', copy: 'Copy', copied: 'Copied',
+      allFiles: 'All files and portable ZIPs (GitHub Releases)',
+      free: 'Free and open source (MIT) · Produced by Producer dk',
+      guide: 'User guide (Korean)', privacy: 'Privacy', contact: 'Contact', version: 'v'
+    },
+    ko: {
+      htmlTitle: 'dk PLUG-IN-RACK: 모든 소리에 내 플러그인을',
+      title: '컴퓨터에서 나는 모든 소리에, 내 플러그인을',
+      sub: 'AU / VST3 이펙트를 시스템 전체 소리에 순서대로 걸고, BYPASS로 바로 비교하세요.',
+      dlAll: '다운로드', dlMacMain: 'Mac용 다운로드', dlWinMain: 'Windows용 다운로드',
+      reqMac: 'macOS 14.4 이상 · Apple Silicon · 무료',
+      reqWin: 'Windows 10 / 11 · 일반 PC와 ARM PC · 무료',
+      otherMac: 'Windows를 쓰시나요? <a href="' + WIN + '">Windows용 다운로드</a>',
+      otherWin: 'Mac을 쓰시나요? <a href="' + MAC + '">Mac용 다운로드</a>',
+      mobile: 'dk PLUG-IN-RACK은 Mac과 Windows용 앱이에요. 컴퓨터에서 이 페이지를 열어 받으세요.',
+      ssTitle: '"Windows의 PC 보호" 창이 뜨면',
+      ss1: '<b>추가 정보</b>를 눌러요.', ss2: '<b>실행</b>을 눌러요.',
+      ssWhy: '설치 파일에 아직 코드 서명이 없어서, Windows가 새 앱에 보여 주는 안내예요. 소스가 공개되어 있고 GitHub에서 빌드해요.',
+      flow: '<b>컴퓨터 소리</b> → 플러그인 1 → 플러그인 2 → … → <b>스피커 / 헤드폰</b>',
+      f1t: '시스템 전체', f1: '유튜브, 음악 앱, 게임까지 소리가 나는 건 모두 내 체인을 거쳐요.',
+      f2t: '내 플러그인 그대로', f2: '이미 가진 EQ, 컴프레서, 룸 보정 플러그인을 써요. Mac은 AU·VST3, Windows는 VST3예요.',
+      f3t: '바로 비교', f3: 'Space로 BYPASS, 플러그인마다 켜기/끄기, 드래그로 순서 변경. 체인은 자동으로 저장돼요.',
+      dlHead: '다운로드', yours: '이 컴퓨터',
+      m1: 'macOS 14.4 이상, Apple Silicon (M1 이상)', m2: '.dmg를 열고 앱을 응용 프로그램 폴더로 끌어다 놓아요.', m3: '플러그인: AU, VST3',
+      w1: 'Windows 10 / 11, 64비트 (일반 PC와 ARM PC)', w2: '설치 프로그램이 내 PC에 맞는 버전을 알아서 설치해요.', w3: '플러그인: VST3 (64비트)',
+      dlMac: 'Mac용 다운로드 (.dmg)', dlWin: 'Windows용 다운로드 (.exe)',
+      winget: 'winget으로도 설치할 수 있어요 (SmartScreen 경고 없음):', copy: '복사', copied: '복사됨',
+      allFiles: '모든 파일과 포터블 ZIP (GitHub Releases)',
+      free: '무료 · 오픈 소스(MIT) · Produced by Producer dk',
+      guide: '사용 안내', privacy: '개인정보 처리방침', contact: '문의', version: 'v'
+    }
+  };
+
+  // OS: iPadOS reports "Macintosh", so a touch screen means mobile.
+  // ?os=mac|win|mobile previews another platform.
+  const ua = navigator.userAgent;
+  const forced = new URLSearchParams(location.search).get('os');
+  const os = ['mac', 'win', 'mobile', 'other'].includes(forced) ? forced : /Android|iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1) ? 'mobile'
+           : /Windows/.test(ua) ? 'win' : /Macintosh|Mac OS X/.test(ua) ? 'mac' : 'other';
+
+  // Language: ?lang= → the visitor's earlier choice → browser language (follows the OS by default).
+  const q = new URLSearchParams(location.search).get('lang');
+  let saved = null; try { saved = localStorage.getItem('lang'); } catch (e) {}
+  const browser = (navigator.languages && navigator.languages[0]) || navigator.language || 'en';
+  let lang = [q, saved].find(l => l === 'ko' || l === 'en') || (/^ko\b/i.test(browser) ? 'ko' : 'en');
+
+  let version = '';
+  function render() {
+    const t = T[lang];
+    document.documentElement.lang = lang;
+    document.title = t.htmlTitle;
+    document.querySelectorAll('[data-t]').forEach(el => { el.textContent = t[el.dataset.t]; });
+    document.querySelectorAll('[data-t-html]').forEach(el => { el.innerHTML = t[el.dataset.tHtml]; });
+    document.querySelectorAll('[data-set-lang]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.setLang === lang)));
+
+    const btn = document.getElementById('main-btn');
+    const label = document.getElementById('main-label');
+    const req = document.getElementById('main-req');
+    const other = document.getElementById('other');
+    if (os === 'mac' || os === 'win') {
+      btn.href = os === 'mac' ? MAC : WIN;
+      document.getElementById('main-icon').innerHTML = ICON[os];
+      label.textContent = os === 'mac' ? t.dlMacMain : t.dlWinMain;
+      req.textContent = os === 'mac' ? t.reqMac : t.reqWin;
+      other.innerHTML = os === 'mac' ? t.otherMac : t.otherWin;
+    } else {
+      btn.href = '#download';
+      label.textContent = t.dlAll;
+      req.textContent = ''; other.innerHTML = '';
+    }
+    document.getElementById('ver').textContent = version ? t.version + version : '';
+    document.getElementById('mobile-note').hidden = os !== 'mobile';
+    document.getElementById('smartscreen').hidden = os !== 'win';
+    const mine = os === 'mac' ? 'p-mac' : os === 'win' ? 'p-win' : null;
+    ['p-mac', 'p-win'].forEach(id => {
+      const p = document.getElementById(id);
+      p.classList.toggle('mine', id === mine);
+      p.querySelector('.tag').hidden = id !== mine;
+    });
+    if (os === 'win') document.querySelector('.platforms').prepend(document.getElementById('p-win'));
+  }
+
+  document.querySelectorAll('[data-set-lang]').forEach(b => b.addEventListener('click', () => {
+    lang = b.dataset.setLang;
+    try { localStorage.setItem('lang', lang); } catch (e) {}
+    render();
+  }));
+  document.getElementById('copy').addEventListener('click', e => {
+    navigator.clipboard && navigator.clipboard.writeText('winget install ProducerDK.PluginRack').then(() => {
+      e.target.textContent = T[lang].copied;
+      setTimeout(() => { e.target.textContent = T[lang].copy; }, 1500);
+    });
+  });
+
+  render();
+  fetch('https://api.github.com/repos/producer-dk/PluginRack/releases/latest')
+    .then(r => r.ok ? r.json() : null)
+    .then(j => { if (j && j.tag_name) { version = j.tag_name.replace(/^v/, ''); render(); } })
+    .catch(() => {});
+})();
+</script>
+</body>
+</html>
