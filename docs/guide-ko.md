@@ -23,7 +23,7 @@ EQ, 컴프레서, 룸 보정 플러그인을 시스템 전체에 걸 때 쓰면 
 | 컴퓨터 | 받을 파일 |
 |---|---|
 | Mac (Apple Silicon, macOS 14.4 이상) | `dk-plug-in-rack-<버전>-mac.dmg` |
-| Windows 10/11 PC (대부분의 PC) | `dk-plug-in-rack-<버전>-windows-setup.exe` **(권장)** |
+| Windows 10/11 PC (대부분의 PC) | `dk-plug-in-rack-<버전>-windows-setup.exe` **(권장)** — [바로 받기](https://github.com/producer-dk/PluginRack/releases/latest/download/dk-plug-in-rack-windows-setup.exe) |
 | Windows, 설치 없이 쓰고 싶을 때 | `…-windows.zip` (일반 PC) 또는 `…-windows-arm64.zip` (ARM PC) |
 
 > **Snapdragon 노트북 같은 ARM PC라면:** 설치 프로그램(`windows-setup.exe`, 1.1.1 이상)은 ARM PC를 알아서 알아보고 맞는 버전을 설치해요.
@@ -84,6 +84,7 @@ Apple의 공증을 받은 앱이라 보안 경고 없이 열려요.
 
 1. `…-windows-setup.exe`를 실행해요.
    - **"Windows의 PC 보호"(SmartScreen)** 창이 뜨면 **추가 정보 → 실행**을 눌러요. 앱에 코드 서명이 없어서 뜨는 안내예요.
+     <br>"Windows protected your PC"? Click **More info → Run anyway**. The installer isn't code-signed yet.
    - 관리자 권한 확인 창이 뜨면 **예**를 눌러요.
 2. 안내대로 **다음 → 설치 → 마침**을 누르면 dk PLUG-IN-RACK이 실행돼요.
 
@@ -168,7 +169,7 @@ APO 방식이 안 되는 장치나 플러그인에 쓰는 방식이에요. 무�
 
 | 증상 | 해결 |
 |---|---|
-| SmartScreen 때문에 실행이 안 돼요 | **추가 정보 → 실행**을 눌러요. |
+| SmartScreen 때문에 실행이 안 돼요 | **추가 정보 → 실행**을 눌러요. (More info → Run anyway) |
 | APO를 적용했는데 계속 "APO 대기"예요 | 소리가 재생 중인지 확인해요. 그래도 그대로면 적용 장치를 다른 장치로 바꿨다가 다시 골라서 다시 적용해요. |
 | "⚠ 적용된 APO가 이 PC와 맞지 않아 소리가 나지 않아요" | ARM PC에 일반 PC용이 적용된 상태예요. 최신 설치 프로그램으로 다시 설치하거나, 앱의 노란 배너를 눌러 다시 적용해요. |
 | "이 PC에 맞지 않는 버전이라 APO를 쓸 수 없어요" | ARM PC에서 일반 PC용 ZIP을 실행한 경우예요. 설치 프로그램이나 `windows-arm64.zip`을 받아요. |

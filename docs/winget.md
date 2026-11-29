@@ -15,6 +15,7 @@ winget으로 설치하면 브라우저에서 받은 파일이 아니라서, 서�
 
 - 패키지 ID: `ProducerDK.PluginRack`
 - 설치 파일: GitHub Release의 `dk-plug-in-rack-<버전>-windows-setup.exe` 하나예요. x64와 ARM64가 모두 들어 있어서, 매니페스트에는 두 아키텍처에 같은 파일을 적어요.
+  Release에는 버전 없는 복사본 `dk-plug-in-rack-windows-setup.exe`(고정 다운로드 링크용)도 있지만, 자동 제출은 버전이 붙은 파일만 골라요.
 - 무인 설치: NSIS 기본 옵션 `/S`를 써요. 설치 범위는 컴퓨터 전체(관리자 권한)예요.
 
 ## 1. 처음 등록 (직접)

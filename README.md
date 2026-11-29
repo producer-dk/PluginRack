@@ -22,8 +22,13 @@ macOS와 Windows를 지원해요.
 ## 설치
 
 - **macOS:** [다운로드](https://github.com/producer-dk/PluginRack/releases/latest)에서 `.dmg`를 받아요.
-- **Windows:** [다운로드](https://github.com/producer-dk/PluginRack/releases/latest)에서 `windows-setup.exe`를 받거나,
-  winget으로 설치해요(명령 프롬프트나 PowerShell).
+- **Windows:** [**dk-plug-in-rack-windows-setup.exe**](https://github.com/producer-dk/PluginRack/releases/latest/download/dk-plug-in-rack-windows-setup.exe)를 받아 실행해요.
+  누르면 바로 최신 설치 파일이 받아져요(x64·ARM64 자동 선택).
+
+  > **"Windows protected your PC"?** Click **More info → Run anyway**. The installer isn't code-signed yet.
+  > **"Windows의 PC 보호" 창이 뜨나요?** **추가 정보 → 실행**을 누르세요. 아직 코드 서명이 없어서 나오는 안내예요.
+
+  winget으로도 설치할 수 있어요(명령 프롬프트나 PowerShell).
 
   ```
   winget install ProducerDK.PluginRack
