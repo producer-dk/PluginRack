@@ -48,22 +48,27 @@ bool ApoLink::installedDllMismatch() {
     return !prapo::dllFitsThisPc(dll);
 }
 
-std::wstring ApoLink::installedDevice() {
+std::vector<std::wstring> ApoLink::installedDevices() {
+    std::vector<std::wstring> found;
     HKEY root;
-    if (RegOpenKeyExW(HKEY_LOCAL_MACHINE, kRender, 0, KEY_READ | KEY_WOW64_64KEY, &root) != ERROR_SUCCESS) return {};
-    std::wstring found;
+    if (RegOpenKeyExW(HKEY_LOCAL_MACHINE, kRender, 0, KEY_READ | KEY_WOW64_64KEY, &root) != ERROR_SUCCESS) return found;
     wchar_t name[128];
-    for (DWORD i = 0; found.empty(); ++i) {
+    for (DWORD i = 0;; ++i) {
         DWORD n = 128;
         if (RegEnumKeyExW(root, i, name, &n, nullptr, nullptr, nullptr, nullptr) != ERROR_SUCCESS) break;
         HKEY fx;
         if (RegOpenKeyExW(root, (std::wstring(name) + L"\\FxProperties").c_str(), 0, KEY_READ | KEY_WOW64_64KEY, &fx) != ERROR_SUCCESS) continue;
         if (valueHasClsid(fx, L"{d04e05a6-594b-4fb6-a80d-01af5eed7d1d},6") || valueHasClsid(fx, L"{d04e05a6-594b-4fb6-a80d-01af5eed7d1d},14"))
-            found = std::wstring(L"{0.0.0.00000000}.") + name;
+            found.push_back(std::wstring(L"{0.0.0.00000000}.") + name);
         RegCloseKey(fx);
     }
     RegCloseKey(root);
     return found;
+}
+
+std::wstring ApoLink::installedDevice() {
+    auto all = installedDevices();
+    return all.empty() ? std::wstring() : all[0];
 }
 
 int ApoLink::runSetup(HWND owner, const std::wstring &args) {

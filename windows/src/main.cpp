@@ -55,8 +55,25 @@ enum class Mode { Apo, Cable };
 Mode gMode = Mode::Cable;
 bool gModeSet = false;
 ApoLink gApo;
-std::wstring gApoDevice; // endpoint the APO is attached to (cached from the registry)
+std::wstring gApoDevice; // endpoint the APO is attached to (cached from the registry; the first one if several)
+std::vector<std::wstring> gApoDevices; // every endpoint the APO is attached to ("All outputs" = each active one)
+constexpr LPARAM kAllOutputsItem = -2;  // CB item data of the "All outputs" entry under APPLY TO
+std::wstring gDefaultOut; // Windows' default output, refreshed when the device list or the default changes
+
+bool apoOn(const std::wstring &id) {
+    for (auto &d : gApoDevices)
+        if (!_wcsicmp(d.c_str(), id.c_str())) return true;
+    return false;
+}
+/// The APO is on every output Windows lists right now, so it follows whichever one Windows plays on.
+bool apoOnAllOutputs() {
+    if (gDevices.empty()) return false;
+    for (auto &d : gDevices)
+        if (!apoOn(d.id)) return false;
+    return true;
+}
 bool gApoDllMismatch = false; // the installed APO DLL cannot load on this Windows (see ApoLink::installedDllMismatch)
+bool gApoSetupRunning = false; // installApo is waiting for PluginRackAPOSetup.exe: no second apply may start meanwhile
 HWND gModeLabel, gModeCombo;
 ULONGLONG gLastEditMs = 0; // APO mode: last editor edit (the chain file is saved shortly after)
 bool apoMode() { return gMode == Mode::Apo; }
@@ -408,7 +425,14 @@ void updateStatus() {
         else if (gApo.alive()) {
             swprintf(b, 256, L"● APO active   %.1f kHz · block %u", gApo.sampleRate() / 1000.0, gApo.maxFrames());
             t = b;
-        } else t = L"○ APO idle — starts when sound plays";
+        } else {
+            // Windows may be playing on an output the APO isn't on (then nothing goes through the chain)
+            const std::wstring &def = gDefaultOut;
+            if (!def.empty() && deviceExists(def) && !apoOn(def))
+                t = L"○ APO idle — Windows plays on \"" + deviceNameFor(def) + L"\", which isn't under APPLY TO";
+            else
+                t = L"○ APO idle — starts when sound plays";
+        }
     } else if (gEngine.running()) {
         wchar_t b[256];
         swprintf(b, 256, L"● Active   %.1f kHz · block %d", gEngine.sampleRate / 1000.0, gEngine.blockSize);
@@ -434,15 +458,23 @@ void fillCombos() {
     SendMessageW(gOutCombo, CB_RESETCONTENT, 0, 0);
     int srcSel = -1, outSel = -1;
     if (apoMode()) {
-        gApoDevice = ApoLink::installedDevice();
+        gApoDevices = ApoLink::installedDevices();
+        gApoDevice = gApoDevices.empty() ? std::wstring() : gApoDevices[0];
         gApoDllMismatch = !gApoDevice.empty() && ApoLink::installedDllMismatch();
+        gDefaultOut = defaultRenderDeviceId();
+        bool all = apoOnAllOutputs();
+        // first entry: every output, so the chain follows whichever one Windows plays on (like the macOS version)
+        std::wstring allLabel = std::wstring(L"All outputs (follows the Windows output)") + (all ? L"   ✓ applied" : L"");
+        int k0 = (int)SendMessageW(gOutCombo, CB_ADDSTRING, 0, (LPARAM)allLabel.c_str());
+        SendMessageW(gOutCombo, CB_SETITEMDATA, k0, kAllOutputsItem);
+        if (all) outSel = k0;
         for (size_t i = 0; i < gDevices.size(); ++i) {
             auto &d = gDevices[i];
-            bool on = !gApoDevice.empty() && _wcsicmp(d.id.c_str(), gApoDevice.c_str()) == 0;
+            bool on = apoOn(d.id);
             std::wstring label = d.name + (on ? L"   ✓ applied" : L"") + (looksVirtual(d.name) ? L"  (virtual)" : L"");
             int k = (int)SendMessageW(gOutCombo, CB_ADDSTRING, 0, (LPARAM)label.c_str());
             SendMessageW(gOutCombo, CB_SETITEMDATA, k, (LPARAM)i);
-            if (on) outSel = k;
+            if (on && !all && gApoDevices.size() == 1) outSel = k;
         }
         SendMessageW(gOutCombo, CB_SETCURSEL, outSel, 0);
         return;
@@ -526,14 +558,46 @@ void startApo() {
     saveSettings();
 }
 
-void installApo(const std::wstring &endpointId) {
+/// Runs the setup tool for one device, or (endpointId empty, all = true) for every active output.
+void installApo(const std::wstring &endpointId, bool all = false) {
+    // runSetup keeps dispatching messages while the (elevated) setup tool runs, which can take minutes when the
+    // UAC prompt waits. Clicks queued meanwhile must not start a second install on another device.
+    if (gApoSetupRunning) { logf("installApo ignored: a setup run is in progress"); return; }
+    gApoSetupRunning = true;
     std::wstring name = deviceNameFor(endpointId);
-    setBanner(korean() ? L"\"" + name + L"\"에 적용하는 중… (Windows 소리가 잠깐 멈춰요)" : L"Applying to \"" + name + L"\"… (Windows sound pauses for a moment)");
+    // "all outputs" / "\"Speakers\"" as it appears inside a sentence
+    std::wstring what = all ? std::wstring(tr(L"all outputs", L"모든 출력")) : L"\"" + name + L"\"";
+    logf("installApo -> %s", all ? "all outputs" : narrow(endpointId).c_str());
+    setBanner(korean() ? what + L"에 적용하는 중… (Windows 소리가 잠깐 멈춰요)" : L"Applying to " + what + L"… (Windows sound pauses for a moment)");
     UpdateWindow(gMain);
-    int code = ApoLink::runSetup(gMain, L"--install \"" + endpointId + L"\" --quiet");
-    if (code > 0)
-        MessageBoxW(gMain, (korean() ? L"\"" + name + L"\"에 적용하지 못했어요. 자세한 내용은 PluginRackAPOSetup.log를 확인해 주세요."
-                                    : L"Couldn't apply to \"" + name + L"\". See PluginRackAPOSetup.log for details.").c_str(), productName, MB_ICONWARNING);
+    EnableWindow(gMain, FALSE);
+    int code = ApoLink::runSetup(gMain, all ? std::wstring(L"--install-all --quiet") : L"--install \"" + endpointId + L"\" --quiet");
+    EnableWindow(gMain, TRUE);
+    SetForegroundWindow(gMain);
+    gApoSetupRunning = false;
+    gDevices = listRenderDevices(); // the audio service restarted
+    gApoDevices = ApoLink::installedDevices();
+    if (code > 0) {
+        MessageBoxW(gMain, (korean() ? what + L"에 적용하지 못했어요. 자세한 내용은 PluginRackAPOSetup.log를 확인해 주세요."
+                                     : L"Couldn't apply to " + what + L". See PluginRackAPOSetup.log for details.").c_str(), productName, MB_ICONWARNING);
+    } else if (code == 0) {
+        // check the result: the APO must sit exactly where it was asked for
+        std::wstring problem;
+        if (all) {
+            for (auto &d : gDevices)
+                if (!apoOn(d.id)) problem += (korean() ? L"\n• \"" + d.name + L"\"에 없음" : L"\n• not on \"" + d.name + L"\"");
+        } else {
+            for (auto &id : gApoDevices)
+                if (_wcsicmp(id.c_str(), endpointId.c_str()))
+                    problem += korean() ? L"\n• \"" + deviceNameFor(id) + L"\"에도 있음" : L"\n• also on \"" + deviceNameFor(id) + L"\"";
+            if (!apoOn(endpointId)) problem += korean() ? L"\n• \"" + name + L"\"에 없음" : L"\n• not on \"" + name + L"\"";
+        }
+        if (!problem.empty()) {
+            logf("installApo mismatch:%s", narrow(problem).c_str());
+            MessageBoxW(gMain, (tr(L"dk PLUG-IN-RACK didn't end up where it was meant to go:", L"dk PLUG-IN-RACK이 고른 곳에 제대로 적용되지 않았어요:") + problem +
+                                tr(L"\n\nChoose it under APPLY TO again.", L"\n\nAPPLY TO에서 다시 골라 주세요.")).c_str(), productName, MB_ICONWARNING);
+        }
+    }
     gApo.open();
     saveChain();
     fillCombos();
@@ -1618,7 +1682,8 @@ LRESULT CALLBACK MainProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                     if (code != STN_CLICKED) return 0;
                     if (apoMode()) {
                         if (ApoLink::available() && !gApoDevice.empty() && gApoDllMismatch) {
-                            if (deviceExists(gApoDevice)) installApo(gApoDevice);
+                            if (gApoDevices.size() > 1) installApo(L"", true); // "All outputs": put this build on all of them again
+                            else if (deviceExists(gApoDevice)) installApo(gApoDevice);
                         } else if (ApoLink::available() && gApoDevice.empty()) {
                             std::wstring target = defaultRenderDeviceId();
                             if (!deviceExists(target) || looksVirtual(deviceNameFor(target)))
@@ -1651,25 +1716,51 @@ LRESULT CALLBACK MainProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                         HWND c = (HWND)lp;
                         int k = (int)SendMessageW(c, CB_GETCURSEL, 0, 0);
                         if (k < 0) return 0;
-                        size_t di = (size_t)SendMessageW(c, CB_GETITEMDATA, k, 0);
-                        if (di >= gDevices.size()) return 0;
+                        LPARAM data = SendMessageW(c, CB_GETITEMDATA, k, 0);
+                        bool allItem = id == ID_OUT && data == kAllOutputsItem;
+                        size_t di = (size_t)data;
+                        logf("combo %d selchange: item %d -> %s", id, k,
+                             allItem ? "all outputs" : di < gDevices.size() ? narrow(gDevices[di].name).c_str() : "?");
+                        if (!allItem && di >= gDevices.size()) return 0;
+                        if (apoMode() && gApoSetupRunning) { fillCombos(); return 0; } // a selection made while applying
                         if (apoMode()) {
                             if (!ApoLink::available()) { // the banner says why (e.g. x64 build on Windows on ARM)
                                 updateApoBanner();
                                 fillCombos();
                                 return 0;
                             }
+                            if (allItem) {
+                                if (apoOnAllOutputs() && !gApoDllMismatch) return 0;
+                                std::wstring q = tr(
+                                    L"Apply dk PLUG-IN-RACK to all outputs?\n\nEvery output device Windows lists now gets the plug-in "
+                                    L"chain in its Windows audio effects settings, so the chain follows whichever output Windows plays "
+                                    L"on (sound icon, Settings, or a device you switch to). Uninstalling the app restores the original "
+                                    L"settings.\n\nWindows asks for admin rights once, and sound pauses for a moment while it's applied. "
+                                    L"A device you plug in later needs this once more.",
+                                    L"모든 출력에 dk PLUG-IN-RACK을 적용할까요?\n\n지금 Windows에 보이는 모든 출력 장치의 오디오 효과 설정에 "
+                                    L"플러그인 체인을 넣어서, Windows가 어느 출력으로 재생하든(소리 아이콘, 설정, 장치 전환) 체인을 거치게 돼요. "
+                                    L"앱을 제거하면 원래 설정으로 돌아가요.\n\nWindows가 관리자 권한을 한 번 묻고, 적용하는 동안 소리가 잠깐 멈춰요. "
+                                    L"나중에 새로 연결한 장치에는 한 번 더 적용해야 해요.");
+                                if (MessageBoxW(hwnd, q.c_str(), productName, MB_OKCANCEL | MB_ICONQUESTION) == IDOK) installApo(L"", true);
+                                else fillCombos();
+                                return 0;
+                            }
                             std::wstring target = gDevices[di].id;
-                            if (!gApoDevice.empty() && _wcsicmp(target.c_str(), gApoDevice.c_str()) == 0 && !gApoDllMismatch) return 0;
+                            // already there, and only there
+                            if (gApoDevices.size() == 1 && apoOn(target) && !gApoDllMismatch) return 0;
+                            const wchar_t *others = gApoDevices.empty()       ? L""
+                                                    : gApoDevices.size() > 1 ? tr(L"\nThe other outputs go back to their original settings.",
+                                                                                  L"\n다른 출력들은 원래 설정으로 돌아가요.")
+                                                                             : tr(L"\nThe device it's on now goes back to its original settings.",
+                                                                                  L"\n지금 적용된 장치는 원래 설정으로 돌아가요.");
                             std::wstring q = korean()
                                 ? L"\"" + gDevices[di].name + L"\"에 dk PLUG-IN-RACK을 적용할까요?\n\n이 장치의 Windows 오디오 효과 설정을 바꿔서, "
                                   L"이 장치로 재생되는 모든 소리가 플러그인 체인을 거치게 돼요. 앱을 제거하면 원래 설정으로 돌아가요.\n\n"
-                                  L"Windows가 관리자 권한을 묻고, 적용하는 동안 소리가 잠깐 멈춰요." +
-                                  std::wstring(gApoDevice.empty() ? L"" : L"\n지금 적용된 장치는 원래 설정으로 돌아가요.")
+                                  L"Windows가 관리자 권한을 묻고, 적용하는 동안 소리가 잠깐 멈춰요." + std::wstring(others)
                                 : L"Apply dk PLUG-IN-RACK to \"" + gDevices[di].name + L"\"?\n\nThis changes the device's Windows audio effects "
                                   L"settings, so everything played on it goes through the plug-in chain. Uninstalling the app restores the "
                                   L"original settings.\n\nWindows asks for admin rights, and sound pauses for a moment while it's applied." +
-                                  std::wstring(gApoDevice.empty() ? L"" : L"\nThe device it's on now goes back to its original settings.");
+                                  std::wstring(others);
                             if (MessageBoxW(hwnd, q.c_str(), productName, MB_OKCANCEL | MB_ICONQUESTION) == IDOK) installApo(target);
                             else fillCombos();
                             return 0;

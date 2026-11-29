@@ -19,6 +19,8 @@ public:
     static bool installedDllMismatch();
     /// Endpoint id ("{0.0.0.00000000}.{guid}") of the output device the APO is attached to, or "".
     static std::wstring installedDevice();
+    /// Endpoint ids of every output device the APO is attached to ("All outputs" attaches it to each one).
+    static std::vector<std::wstring> installedDevices();
     /// Runs the elevated setup tool (UAC prompt). Returns its exit code, or -1 if it did not run (e.g. cancelled).
     static int runSetup(HWND owner, const std::wstring &args);
 

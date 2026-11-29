@@ -72,7 +72,7 @@ static bool makeWritable(const std::wstring &path) {
   SID_IDENTIFIER_AUTHORITY nt = SECURITY_NT_AUTHORITY;
   if (!AllocateAndInitializeSid(&nt, 2, SECURITY_BUILTIN_DOMAIN_RID, DOMAIN_ALIAS_RID_ADMINS, 0, 0, 0, 0, 0, 0, &admins)) return false;
   DWORD r = SetNamedSecurityInfoW(&obj[0], SE_REGISTRY_KEY, OWNER_SECURITY_INFORMATION, admins, nullptr, nullptr, nullptr);
-  if (r != ERROR_SUCCESS) logf(L"  owner change failed (%lu): %s", r, path.c_str());
+  if (r != ERROR_SUCCESS) logf(L"  owner change failed (%lu): %ls", r, path.c_str());
   PACL oldDacl = nullptr, newDacl = nullptr;
   PSECURITY_DESCRIPTOR sd = nullptr;
   r = GetNamedSecurityInfoW(obj.c_str(), SE_REGISTRY_KEY, DACL_SECURITY_INFORMATION, nullptr, nullptr, &oldDacl, nullptr, &sd);
@@ -87,7 +87,7 @@ static bool makeWritable(const std::wstring &path) {
     r = SetEntriesInAclW(1, &ea, oldDacl, &newDacl);
     if (r == ERROR_SUCCESS)
       r = SetNamedSecurityInfoW(&obj[0], SE_REGISTRY_KEY, DACL_SECURITY_INFORMATION, nullptr, nullptr, newDacl, nullptr);
-    if (r != ERROR_SUCCESS) logf(L"  DACL change failed (%lu): %s", r, path.c_str());
+    if (r != ERROR_SUCCESS) logf(L"  DACL change failed (%lu): %ls", r, path.c_str());
   }
   if (newDacl) LocalFree(newDacl);
   if (sd) LocalFree(sd);
@@ -105,7 +105,7 @@ static HKEY openWritable(const std::wstring &path, const std::wstring &parent) {
     if (RegOpenKeyExW(HKEY_LOCAL_MACHINE, path.c_str(), 0, KEY_READ, &probe) == ERROR_SUCCESS) { RegCloseKey(probe); makeWritable(path); }
     r = RegCreateKeyExW(HKEY_LOCAL_MACHINE, path.c_str(), 0, nullptr, 0, KEY_READ | KEY_WRITE, nullptr, &k, nullptr);
   }
-  if (r != ERROR_SUCCESS) { logf(L"  cannot open %s for writing (%ld)", path.c_str(), r); return nullptr; }
+  if (r != ERROR_SUCCESS) { logf(L"  cannot open %ls for writing (%ld)", path.c_str(), r); return nullptr; }
   return k;
 }
 
@@ -196,7 +196,7 @@ static bool controlAudiosrv(bool start) {
     CloseServiceHandle(s);
   }
   CloseServiceHandle(m);
-  logf(L"  Audiosrv %s: %s", start ? L"start" : L"stop", ok ? L"OK" : L"FAILED");
+  logf(L"  Audiosrv %ls: %ls", start ? L"start" : L"stop", ok ? L"OK" : L"FAILED");
   return ok;
 }
 
@@ -256,7 +256,7 @@ static bool copyFileRetry(const std::wstring &src, const std::wstring &dst) {
     if (CopyFileW(src.c_str(), dst.c_str(), FALSE)) return true;
     Sleep(200);
   }
-  logf(L"  copy failed (%lu): %s", GetLastError(), dst.c_str());
+  logf(L"  copy failed (%lu): %ls", GetLastError(), dst.c_str());
   return false;
 }
 
@@ -290,7 +290,7 @@ static bool attach(const Endpoint &ep) {
   }
   for (auto &n : backedUpNames()) {
     RegValue v = readValue(fx, n);
-    if (v.present) logf(L"  before %s = %s", n.c_str(), v.type == REG_SZ ? valueString(v).c_str() : L"(multi)");
+    if (v.present) logf(L"  before %ls = %ls", n.c_str(), v.type == REG_SZ ? valueString(v).c_str() : L"(multi)");
   }
   std::wstring mfx = std::wstring(kFx) + L",6", mfxComposite = std::wstring(kFx) + L",14";
   LONG r = setString(fx, mfx, PR_APO_CLSID_STR);
@@ -305,7 +305,7 @@ static bool attach(const Endpoint &ep) {
   RegCloseKey(fx);
   // make sure "audio enhancements" are not disabled for the device
   if (HKEY pk = openWritable(propPath, base)) { setDword(pk, kDisableSysFx, 0); RegCloseKey(pk); }
-  logf(L"  MFX set on \"%s\": %s", ep.name.c_str(), r == ERROR_SUCCESS ? L"OK" : L"FAILED");
+  logf(L"  MFX set on \"%ls\": %ls", ep.name.c_str(), r == ERROR_SUCCESS ? L"OK" : L"FAILED");
   return r == ERROR_SUCCESS;
 }
 
@@ -338,6 +338,14 @@ static void restoreAll() {
       HKEY target = fx;
       if (n.rfind(L"Properties:", 0) == 0) { target = pk; n = n.substr(11); }
       if (!target) continue;
+      // a backup must never put our APO back (it would land on a device nobody chose)
+      if (type == REG_SZ || type == REG_MULTI_SZ) {
+        RegValue bv{true, type, std::vector<BYTE>(data.begin(), data.begin() + size)};
+        bool ours = false;
+        if (type == REG_SZ) ours = !_wcsicmp(valueString(bv).c_str(), PR_APO_CLSID_STR);
+        else for (auto &it : multiItems(bv)) if (!_wcsicmp(it.c_str(), PR_APO_CLSID_STR)) ours = true;
+        if (ours) { logf(L"  backup of %ls held our APO in %ls: removed instead", g.c_str(), vn); RegDeleteValueW(target, n.c_str()); continue; }
+      }
       if (type == REG_NONE) RegDeleteValueW(target, n.c_str());
       else RegSetValueExW(target, n.c_str(), 0, type, data.data(), size);
     }
@@ -345,7 +353,52 @@ static void restoreAll() {
     if (pk) RegCloseKey(pk);
     RegCloseKey(bk);
     RegDeleteTreeW(HKEY_LOCAL_MACHINE, (kBackupRoot + g).c_str());
-    logf(L"  restored device %s", g.c_str());
+    logf(L"  restored device %ls", g.c_str());
+  }
+}
+
+// PluginRack runs on one device at a time. After restoreAll, any device other than `keepGuid` that still
+// lists our APO (a leftover without a backup) gets it taken out, so only the chosen device carries it.
+static void removeFromOtherDevices(const std::wstring &keepGuid) {
+  HKEY root;
+  if (RegOpenKeyExW(HKEY_LOCAL_MACHINE, std::wstring(kRenderRoot).substr(0, wcslen(kRenderRoot) - 1).c_str(), 0, KEY_READ, &root) != ERROR_SUCCESS) return;
+  std::vector<std::wstring> guids;
+  wchar_t name[256];
+  for (DWORD i = 0;; i++) {
+    DWORD n = 256;
+    if (RegEnumKeyExW(root, i, name, &n, nullptr, nullptr, nullptr, nullptr) != ERROR_SUCCESS) break;
+    guids.push_back(name);
+  }
+  RegCloseKey(root);
+  for (auto &g : guids) {
+    if (!_wcsicmp(g.c_str(), keepGuid.c_str())) continue;
+    std::wstring base = kRenderRoot + g, fxPath = base + L"\\FxProperties";
+    HKEY ro;
+    if (RegOpenKeyExW(HKEY_LOCAL_MACHINE, fxPath.c_str(), 0, KEY_READ, &ro) != ERROR_SUCCESS) continue;
+    std::vector<std::wstring> hits;
+    for (auto &n : backedUpNames()) {
+      RegValue v = readValue(ro, n);
+      if (!v.present) continue;
+      if (v.type == REG_SZ && !_wcsicmp(valueString(v).c_str(), PR_APO_CLSID_STR)) hits.push_back(n);
+      if (v.type == REG_MULTI_SZ)
+        for (auto &it : multiItems(v)) if (!_wcsicmp(it.c_str(), PR_APO_CLSID_STR)) { hits.push_back(n); break; }
+    }
+    RegCloseKey(ro);
+    if (hits.empty()) continue;
+    HKEY fx = openWritable(fxPath, base);
+    if (!fx) continue;
+    for (auto &n : hits) {
+      RegValue v = readValue(fx, n);
+      if (v.type == REG_MULTI_SZ) {
+        std::vector<std::wstring> keep;
+        for (auto &it : multiItems(v)) if (_wcsicmp(it.c_str(), PR_APO_CLSID_STR)) keep.push_back(it);
+        if (keep.empty()) RegDeleteValueW(fx, n.c_str()); else setMulti(fx, n, keep);
+      } else {
+        RegDeleteValueW(fx, n.c_str());
+      }
+    }
+    RegCloseKey(fx);
+    logf(L"  removed a leftover APO from device %ls", g.c_str());
   }
 }
 
@@ -369,21 +422,55 @@ static void installTestPlugins() {
   if (GetFileAttributesW(src.c_str()) == INVALID_FILE_ATTRIBUTES) return;
   std::wstring dst = envOr(L"CommonProgramW6432", L"C:\\Program Files\\Common Files") + L"\\VST3";
   copyTree(src, dst);
-  logf(L"  Copied test plug-in: %s", dst.c_str());
+  logf(L"  Copied test plug-in: %ls", dst.c_str());
 }
 
-static bool install(const std::wstring &endpointId) {
+// Every output device Windows shows as active right now.
+static std::vector<Endpoint> activeEndpoints() {
+  std::vector<Endpoint> out;
+  IMMDeviceEnumerator *en = nullptr;
+  if (FAILED(CoCreateInstance(__uuidof(MMDeviceEnumerator), nullptr, CLSCTX_ALL, IID_PPV_ARGS(&en)))) return out;
+  IMMDeviceCollection *coll = nullptr;
+  if (SUCCEEDED(en->EnumAudioEndpoints(eRender, DEVICE_STATE_ACTIVE, &coll))) {
+    UINT n = 0;
+    coll->GetCount(&n);
+    for (UINT i = 0; i < n; ++i) {
+      IMMDevice *dev = nullptr;
+      if (FAILED(coll->Item(i, &dev))) continue;
+      LPWSTR id = nullptr;
+      if (SUCCEEDED(dev->GetId(&id))) {
+        Endpoint ep;
+        if (findEndpoint(id, ep)) out.push_back(ep);
+        CoTaskMemFree(id);
+      }
+      dev->Release();
+    }
+    coll->Release();
+  }
+  en->Release();
+  return out;
+}
+
+// endpointId empty: the default output. all: every active output (the chain then follows whatever Windows plays on).
+static bool install(const std::wstring &endpointId, bool all) {
   enablePrivilege(SE_TAKE_OWNERSHIP_NAME);
   enablePrivilege(SE_RESTORE_NAME);
   enablePrivilege(SE_BACKUP_NAME);
-  Endpoint ep;
-  if (!findEndpoint(endpointId, ep)) { logf(L"Output device not found."); return false; }
-  logf(L"Device: %s", ep.name.c_str());
+  std::vector<Endpoint> eps;
+  if (all) {
+    eps = activeEndpoints();
+    if (eps.empty()) { logf(L"No active output device."); return false; }
+  } else {
+    Endpoint ep;
+    if (!findEndpoint(endpointId, ep)) { logf(L"Output device not found."); return false; }
+    eps.push_back(ep);
+  }
+  for (auto &ep : eps) logf(L"Device: %ls (%ls)", ep.name.c_str(), ep.id.c_str());
   std::wstring src = exeDir() + L"\\PluginRackAPO.dll";
   if (!prapo::dllFitsThisPc(src)) {
-    logf(L"This PC runs %s Windows, but this dk PLUG-IN-RACK is the %s build, so the Windows audio engine can't load its APO.",
+    logf(L"This PC runs %ls Windows, but this dk PLUG-IN-RACK is the %ls build, so the Windows audio engine can't load its APO.",
          prapo::machineName(prapo::nativeMachine()), prapo::machineName(prapo::fileMachine(src)));
-    logf(L"Get the %s build of dk PLUG-IN-RACK. The device settings were not changed.", prapo::machineName(prapo::nativeMachine()));
+    logf(L"Get the %ls build of dk PLUG-IN-RACK. The device settings were not changed.", prapo::machineName(prapo::nativeMachine()));
     return false;
   }
   CreateDirectoryW(installDir().c_str(), nullptr);
@@ -391,11 +478,12 @@ static bool install(const std::wstring &endpointId) {
   runHidden(L"icacls \"" + dataDir() + L"\" /grant *S-1-1-0:(OI)(CI)M /T /Q");
   installTestPlugins();
   controlAudiosrv(false);
-  restoreAll(); // PluginRack runs on one device at a time: give any other device its original effects back
+  restoreAll(); // start from the original effects everywhere; only the chosen devices get the APO again
   bool ok = true;
   if (_wcsicmp(src.c_str(), dllPath().c_str()) != 0) ok = copyFileRetry(src, dllPath());
   ok = ok && registerCom();
-  ok = ok && attach(ep);
+  for (auto &ep : eps) ok = ok && attach(ep);
+  if (ok && !all) removeFromOtherDevices(eps[0].guid);
   controlAudiosrv(true);
   return ok;
 }
@@ -405,6 +493,7 @@ static bool uninstall() {
   enablePrivilege(SE_RESTORE_NAME);
   controlAudiosrv(false);
   restoreAll();
+  removeFromOtherDevices(L""); // also leftovers that have no backup
   unregisterCom();
   controlAudiosrv(true);
   if (!DeleteFileW(dllPath().c_str())) MoveFileExW(dllPath().c_str(), nullptr, MOVEFILE_DELAY_UNTIL_REBOOT);
@@ -492,7 +581,7 @@ static void check() {
        sh->sampleRate.load(), sh->channels.load(), sh->maxFrames.load(), sh->slotCount.load());
   for (uint32_t i = 0; i < sh->slotCount.load() && i < (uint32_t)prapo::kMaxSlots; ++i) {
     auto &st = sh->slots[i];
-    logf(L"  #%u uid %u state %d renders %llu errors %llu %S", i + 1, st.uid, st.state, (unsigned long long)st.renders,
+    logf(L"  #%u uid %u state %d renders %llu errors %llu %hs", i + 1, st.uid, st.state, (unsigned long long)st.renders,
          (unsigned long long)st.errors, st.error);
   }
 }
@@ -501,22 +590,23 @@ static void writeLogFile(const wchar_t *what) {
   CreateDirectoryW(dataDir().c_str(), nullptr);
   std::wstring path = exeDir() + L"\\PluginRackAPOSetup.log";
   if (FILE *f = _wfopen(path.c_str(), L"a, ccs=UTF-8")) {
-    fwprintf(f, L"==== %s ====\n%s\n", what, gLog.c_str());
+    fwprintf(f, L"==== %ls ====\n%ls\n", what, gLog.c_str());
     fclose(f);
   }
 }
 
-// PluginRackAPOSetup.exe [--install [<endpoint id>]] [--uninstall] [--check] [--quiet]
+// PluginRackAPOSetup.exe [--install [<endpoint id>] | --install-all] [--uninstall] [--check] [--quiet]
 int WINAPI wWinMain(HINSTANCE, HINSTANCE, LPWSTR, int) {
   CoInitializeEx(nullptr, COINIT_MULTITHREADED);
   int argc = 0;
   LPWSTR *argv = CommandLineToArgvW(GetCommandLineW(), &argc);
   std::wstring endpointId;
-  bool quiet = false;
+  bool quiet = false, all = false;
   int choice = 0;
   for (int i = 1; i < argc; ++i) {
     std::wstring a = argv[i];
     if (a == L"--install") { choice = IDYES; if (i + 1 < argc && argv[i + 1][0] != L'-') endpointId = argv[++i]; }
+    else if (a == L"--install-all") { choice = IDYES; all = true; }
     else if (a == L"--uninstall") choice = IDNO;
     else if (a == L"--check") choice = IDCANCEL;
     else if (a == L"--quiet") quiet = true;
@@ -530,7 +620,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, LPWSTR, int) {
       L"dk PLUG-IN-RACK APO", MB_YESNOCANCEL | MB_ICONQUESTION);
   const wchar_t *what = L"Check";
   bool ok = true;
-  if (choice == IDYES) { what = L"Install"; ok = install(endpointId); if (ok && !quiet) { Sleep(1500); check(); } }
+  if (choice == IDYES) { what = L"Install"; ok = install(endpointId, all); if (ok && !quiet) { Sleep(1500); check(); } }
   else if (choice == IDNO) { what = L"Uninstall"; ok = uninstall(); }
   else check();
   writeLogFile(what);
