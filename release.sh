@@ -11,6 +11,8 @@ mkdir -p "dist/$PR_VERSION"
 if [[ $target == mac || $target == all ]]; then
   mac/release.sh
   cp "mac/build/release/$PR_PACKAGE_NAME-$PR_VERSION-mac.dmg" "mac/build/release/$PR_PACKAGE_NAME-$PR_VERSION-mac.zip" "dist/$PR_VERSION/"
+  # Same dmg without the version: releases/latest/download/dk-plug-in-rack-mac.dmg always gets the newest one.
+  cp "mac/build/release/$PR_PACKAGE_NAME-$PR_VERSION-mac.dmg" "dist/$PR_VERSION/$PR_PACKAGE_NAME-mac.dmg"
 fi
 if [[ $target == windows || $target == win || $target == all ]]; then
   windows/release.sh

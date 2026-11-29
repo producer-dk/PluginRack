@@ -22,7 +22,7 @@ EQ, 컴프레서, 룸 보정 플러그인을 시스템 전체에 걸 때 쓰면 
 
 | 컴퓨터 | 받을 파일 |
 |---|---|
-| Mac (Apple Silicon, macOS 14.4 이상) | `dk-plug-in-rack-<버전>-mac.dmg` |
+| Mac (Apple Silicon, macOS 14.4 이상) | `dk-plug-in-rack-<버전>-mac.dmg` — [바로 받기](https://github.com/producer-dk/PluginRack/releases/latest/download/dk-plug-in-rack-mac.dmg) |
 | Windows 10/11 PC (대부분의 PC) | `dk-plug-in-rack-<버전>-windows-setup.exe` **(권장)** — [바로 받기](https://github.com/producer-dk/PluginRack/releases/latest/download/dk-plug-in-rack-windows-setup.exe) |
 | Windows, 설치 없이 쓰고 싶을 때 | `…-windows.zip` (일반 PC) 또는 `…-windows-arm64.zip` (ARM PC) |
 

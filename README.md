@@ -21,7 +21,8 @@ macOS와 Windows를 지원해요.
 
 ## 설치
 
-- **macOS:** [다운로드](https://github.com/producer-dk/PluginRack/releases/latest)에서 `.dmg`를 받아요.
+- **macOS:** [**dk-plug-in-rack-mac.dmg**](https://github.com/producer-dk/PluginRack/releases/latest/download/dk-plug-in-rack-mac.dmg)를 받아요.
+  누르면 바로 최신 버전이 받아져요(macOS 14.4 이상, Apple Silicon).
 - **Windows:** [**dk-plug-in-rack-windows-setup.exe**](https://github.com/producer-dk/PluginRack/releases/latest/download/dk-plug-in-rack-windows-setup.exe)를 받아 실행해요.
   누르면 바로 최신 설치 파일이 받아져요(x64·ARM64 자동 선택).
 
@@ -130,6 +131,7 @@ APO 로그는 `C:\ProgramData\PluginRack\apo-log.txt`, 설치 로그는 `PluginR
 4. 태그를 올리면 GitHub Actions(`.github/workflows/release-windows.yml`)가 Windows 파일을 빌드해서 그 버전의
    GitHub Release에 올려요. 코드 서명이 설정되어 있으면 서명 승인을 기다렸다가 서명된 파일을 올려요([코드 서명](docs/code-signing.md)).
    Mac 파일은 직접 올려요(`gh release upload v1.1.0 dist/1.1.0/*-mac.*`, 릴리스가 아직 없으면 `gh release create`).
+   `release.sh`가 만든 버전 없는 `dk-plug-in-rack-mac.dmg`(고정 다운로드 링크용)도 이 명령에 같이 들어가요.
 
 앱 버전은 빌드할 때 `VERSION`에서 자동으로 들어가요(macOS `Info.plist`, Windows 파일 속성·설치 프로그램).
 빌드 번호는 git 커밋 수예요.

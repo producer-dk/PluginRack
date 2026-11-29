@@ -1,3 +1,5 @@
+**macOS:** [dk-plug-in-rack-mac.dmg](https://github.com/producer-dk/PluginRack/releases/latest/download/dk-plug-in-rack-mac.dmg) (macOS 14.4+, Apple Silicon)
+
 **Windows:** [dk-plug-in-rack-windows-setup.exe](https://github.com/producer-dk/PluginRack/releases/latest/download/dk-plug-in-rack-windows-setup.exe) (Windows 10/11, x64 · ARM64)
 
 > **"Windows protected your PC"?** Click **More info → Run anyway**. The installer isn't code-signed yet.
