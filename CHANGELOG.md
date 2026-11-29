@@ -5,6 +5,8 @@
 
 ## [Unreleased]
 
+## [1.1.5] - 2026-11-30
+
 ### 추가
 - Windows: APPLY TO 맨 위에 "All outputs (follows the Windows output)". UAC 한 번으로 지금 보이는 모든 출력 장치에 APO를 걸어서,
   Windows 출력을 바꿔도(소리 아이콘, 설정, 장치 전환) 체인이 따라가요. 나중에 새로 연결한 장치에는 한 번 더 적용해야 해요.
