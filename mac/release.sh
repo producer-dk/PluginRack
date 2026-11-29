@@ -43,6 +43,11 @@ MNT="/Volumes/$VOL"
 hdiutil attach "$RW" -readwrite -noverify -noautoopen -mountpoint "$MNT" >/dev/null
 SetFile -a C "$MNT" 2>/dev/null || xcrun SetFile -a C "$MNT"
 SetFile -a V "$MNT/.VolumeIcon.icns" 2>/dev/null || true
+# Finder can take a while to notice a new disk (e.g. with many images mounted): wait for it before styling.
+for i in {1..60}; do
+  osascript -e "tell application \"Finder\" to exists disk \"$VOL\"" 2>/dev/null | grep -q true && break
+  sleep 1
+done
 # Window 640x400 content; icon positions must match Tools/MakeDMGBackground (renders Resources/dmg-background.tiff).
 osascript <<OSA
 tell application "Finder"
