@@ -5,6 +5,17 @@
 
 ## [Unreleased]
 
+### 추가
+- Windows: APPLY TO 맨 위에 "All outputs (follows the Windows output)". UAC 한 번으로 지금 보이는 모든 출력 장치에 APO를 걸어서,
+  Windows 출력을 바꿔도(소리 아이콘, 설정, 장치 전환) 체인이 따라가요. 나중에 새로 연결한 장치에는 한 번 더 적용해야 해요.
+- Windows: Windows가 APO가 없는 출력으로 재생 중이면 상태 줄에 그 장치 이름을 보여줘요.
+
+### 수정
+- Windows: 적용하는 동안(UAC 대기 포함) 창을 잠가서, 그 사이 들어온 선택이 다른 장치에 두 번째 설치를 시작하지 못하게 했어요.
+  한 테스트 PC에서 Odyssey를 골랐는데 Realtek에 적용된 적이 있어요. 적용 뒤에는 실제로 고른 장치에만 걸렸는지 확인하고, 다르면 알려줘요.
+- Windows: 설정 도구가 백업에서 PluginRack APO를 다시 써넣지 않고, 다른 장치에 남은 PluginRack APO를 지워요(제거할 때도).
+- Windows: PluginRackAPOSetup.log에 첫 글자만 남던 문제(와이드 문자열 `%s` → `%ls`), 장치 ID도 함께 기록해요.
+
 ## [1.1.4] - 2026-11-29
 
 ### 추가
