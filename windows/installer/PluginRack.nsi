@@ -35,6 +35,9 @@ VIAddVersionKey /LANG=1033 "LegalCopyright" "(c) Producer dk"
 !define MUI_WELCOMEPAGE_TEXT "$(TxtWelcome)"
 !define MUI_FINISHPAGE_RUN "$INSTDIR\PluginRack.exe"
 !define MUI_FINISHPAGE_RUN_TEXT "$(TxtRun)"
+; The installer runs elevated; start the app through Explorer so it (and the plug-ins it loads) runs as the
+; signed-in user, not as administrator.
+!define MUI_FINISHPAGE_RUN_FUNCTION RunAppAsUser
 !define MUI_FINISHPAGE_SHOWREADME
 !define MUI_FINISHPAGE_SHOWREADME_TEXT "$(TxtYouTube)"
 !define MUI_FINISHPAGE_SHOWREADME_FUNCTION OpenProducerYouTube
@@ -63,6 +66,10 @@ LangString TxtNeed64 ${LANG_ENGLISH} "${APP} needs 64-bit Windows 10 or 11."
 LangString TxtNeed64 ${LANG_KOREAN} "${APP}은(는) 64비트 Windows 10 또는 11이 필요해요."
 LangString TxtNoArm ${LANG_ENGLISH} "This installer has no ARM64 build of ${APP}. Download the ARM64 version (windows-arm64.zip)."
 LangString TxtNoArm ${LANG_KOREAN} "이 설치 프로그램에는 ARM64용 ${APP}이 없어요. ARM64 버전(windows-arm64.zip)을 받아 주세요."
+
+Function RunAppAsUser
+  Exec '"$WINDIR\explorer.exe" "$INSTDIR\PluginRack.exe"'
+FunctionEnd
 
 Function OpenProducerYouTube
   ExecShell "open" "https://www.youtube.com/@Producerdk"
