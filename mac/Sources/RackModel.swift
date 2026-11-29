@@ -241,7 +241,7 @@ final class RackModel: ObservableObject {
         guard uid != outputUID, let dev = devices.first(where: { $0.uid == uid }) else { return }
         outputUID = uid
         do { try CA.setDefaultOutputDevice(dev.id) } // listener then sees it already matches
-        catch { errorMessage = "Couldn't change the system output: \(error)" }
+        catch { errorMessage = tr("Couldn't change the system output: ", "시스템 출력을 바꾸지 못했어요: ") + "\(error)" }
         start()
     }
 
@@ -268,7 +268,7 @@ final class RackModel: ObservableObject {
     }
 
     func start() {
-        guard !outputUID.isEmpty else { errorMessage = "No output device"; return }
+        guard !outputUID.isEmpty else { errorMessage = tr("No output device", "출력 장치가 없어요"); return }
         do {
             engine.setChain(slots)
             try engine.start(outputUID: outputUID)
@@ -278,7 +278,7 @@ final class RackModel: ObservableObject {
         } catch {
             running = false
             updateStatus()
-            errorMessage = "Couldn't connect audio: \(error)"
+            errorMessage = tr("Couldn't connect audio: ", "오디오를 연결하지 못했어요: ") + "\(error)"
         }
     }
 
@@ -457,7 +457,7 @@ final class RackModel: ObservableObject {
                 defer { done?() }
                 guard let self else { return }
                 guard let unit else {
-                    self.errorMessage = "\(p.name) failed to load: \(err?.localizedDescription ?? "unknown")"
+                    self.errorMessage = "\(p.name)" + tr(" failed to load: ", " 불러오기 실패: ") + (err?.localizedDescription ?? "unknown")
                     return
                 }
                 if let state,
@@ -474,7 +474,7 @@ final class RackModel: ObservableObject {
         guard let path = p.vst3Path, let cid = p.vst3CID else { return }
         var err = [CChar](repeating: 0, count: 512)
         guard let h = vst3_load(path, cid, &err, Int32(err.count)) else {
-            errorMessage = "\(p.name) failed to load: \(String(cString: err))"
+            errorMessage = "\(p.name)" + tr(" failed to load: ", " 불러오기 실패: ") + String(cString: err)
             return
         }
         if let state {
@@ -640,7 +640,7 @@ final class RackModel: ObservableObject {
             host.applyingPluginSize = false
         }, ctx)
         guard st == 0 else {
-            errorMessage = "\(slot.name) has no editor (\(st))"
+            errorMessage = "\(slot.name)" + tr(" has no editor", "에는 편집 화면이 없어요") + " (\(st))"
             return
         }
         let size = NSSize(width: w, height: h)
@@ -652,7 +652,7 @@ final class RackModel: ObservableObject {
         win.center()
         win.makeKeyAndOrderFront(nil)
         if vst3_editor_attach(v, Unmanaged.passUnretained(view).toOpaque()) != 0 {
-            errorMessage = "\(slot.name): couldn't open the editor"
+            errorMessage = "\(slot.name)" + tr(": couldn't open the editor", ": 편집 화면을 열지 못했어요")
             win.close()
             return
         }
@@ -728,7 +728,7 @@ final class RackModel: ObservableObject {
             guard !queue.isEmpty else {
                 restoring = false
                 if !unrestored.isEmpty {
-                    errorMessage = "Couldn't load \(unrestored.count) saved plug-in(s); they stay in the saved chain"
+                    errorMessage = tr("Couldn't load \(unrestored.count) saved plug-in(s); they stay in the saved chain", "저장된 플러그인 \(unrestored.count)개를 불러오지 못했어요. 저장된 체인에는 그대로 남아 있어요")
                 }
                 saveChain()
                 return

@@ -1,4 +1,5 @@
 #include "apolink.h"
+#include "lang.h"
 #include "../apo/apo_arch.h"
 #include "audio.h"
 #include "common.h"
@@ -33,6 +34,9 @@ std::wstring ApoLink::archProblem() {
     std::wstring dll = exeDir() + L"\\PluginRackAPO.dll";
     if (prapo::dllFitsThisPc(dll)) return {};
     std::wstring pc = prapo::machineName(prapo::nativeMachine()), app = prapo::machineName(prapo::fileMachine(dll));
+    if (korean())
+        return L"이 PC는 " + pc + L" Windows인데 이 dk PLUG-IN-RACK은 " + app + L"용이라 출력 장치에 적용(APO)할 수 없어요. "
+               L"" + pc + L"용을 받아 주세요(설치 프로그램 1.1.1 이후는 알맞은 것을 골라 설치해요).";
     return L"This PC runs " + pc + L" Windows, but this dk PLUG-IN-RACK is the " + app + L" build, so it can't apply to an output (APO). "
            L"Get the " + pc + L" build (installer 1.1.1 or later picks the right one).";
 }

@@ -17,12 +17,12 @@ struct PluginRackApp: App {
                     VStack(spacing: 10) {
                         Text(rackProductName).font(.title2.weight(.semibold))
                         if let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String {
-                            Text("Version \(version)").foregroundStyle(.secondary)
+                            Text(tr("Version \(version)", "버전 \(version)")).foregroundStyle(.secondary)
                         }
-                        Text("Made by Producer dk")
-                        Text("Audio reviews and music production").foregroundStyle(.secondary)
+                        Text(tr("Made by Producer dk", "만든 사람: Producer dk"))
+                        Text(tr("Audio reviews and music production", "오디오 리뷰와 음악 제작")).foregroundStyle(.secondary)
                         Link("Producer dk YouTube", destination: URL(string: "https://www.youtube.com/@Producerdk")!)
-                        Button("Close") { showAbout = false }.keyboardShortcut(.cancelAction)
+                        Button(tr("Close", "닫기")) { showAbout = false }.keyboardShortcut(.cancelAction)
                     }
                     .padding(28)
                     .frame(width: 360)
@@ -48,6 +48,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             other.activate()
             exit(0)
         }
+    }
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        #if !APP_STORE
+        if ProcessInfo.processInfo.environment["PR_NO_AUDIO"] == nil || ProcessInfo.processInfo.environment["PR_UPDATE_FEED"] != nil {
+            MainActor.assumeIsolated { Updater.shared.start() }
+        }
+        #endif
     }
     func applicationWillTerminate(_ notification: Notification) {
         MainActor.assumeIsolated { model?.shutdown() }
@@ -96,7 +103,7 @@ struct ContentView: View {
             }
             .buttonStyle(RackButtonStyle(lit: true, filled: model.bypassAll, height: 32))
             .keyboardShortcut(.space, modifiers: [])
-            .help("Plays the original sound without the plug-ins (Space)")
+            .help(tr("Plays the original sound without the plug-ins (Space)", "플러그인 없이 원래 소리를 들려줘요 (Space)"))
 
             Text("OUTPUT").font(.system(size: 11, weight: .bold)).tracking(0.9).foregroundStyle(Rack.brass)
                 .padding(.leading, 8)
@@ -119,7 +126,7 @@ struct ContentView: View {
             .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden)
             .frame(maxWidth: 300)
             .modifier(RackWell())
-            .help("Follows the macOS sound output")
+            .help(tr("Follows the macOS sound output", "macOS 소리 출력 설정을 따라가요"))
 
             Button { model.refreshDevices() } label: { Image(systemName: "arrow.clockwise") }.accessibilityLabel("Refresh devices")
                 .buttonStyle(RackButtonStyle(height: 32))
@@ -158,7 +165,7 @@ struct ContentView: View {
                         }
                         .buttonStyle(.plain)
                         if model.slots.isEmpty {
-                            Text("Add an effect to start. An empty chain passes the sound through unchanged.")
+                            Text(tr("Add an effect to start. An empty chain passes the sound through unchanged.", "이펙트를 추가해 시작하세요. 체인이 비어 있으면 소리가 그대로 통과해요."))
                                 .font(.system(size: 12)).foregroundStyle(Rack.inkDim).padding(.top, 6)
                         }
                     }
@@ -216,7 +223,7 @@ struct SlotRow: View {
             SlotStatus(slot: slot, running: model.running && !model.bypassAll)
             Button("IN") { model.setBypass(slot, !slot.bypassed) }
                 .buttonStyle(RackButtonStyle(lit: !slot.bypassed)).frame(width: 52)
-                .help(slot.bypassed ? "Off — click to turn on" : "On — click to bypass this plug-in")
+                .help(slot.bypassed ? tr("Off — click to turn on", "꺼짐 — 눌러서 켜기") : tr("On — click to bypass this plug-in", "켜짐 — 눌러서 이 플러그인 바이패스"))
             Button("EDIT") { model.openEditor(slot) }.buttonStyle(RackButtonStyle())
             Button { model.move(slot, by: -1) } label: { Image(systemName: "chevron.up") }.accessibilityLabel("Move up")
                 .buttonStyle(RackIconButtonStyle()).disabled(index == 0).opacity(index == 0 ? 0.35 : 1)
@@ -324,7 +331,7 @@ struct PluginBrowser: View {
                     ProgressView().controlSize(.small)
                     Text(s).font(.caption).foregroundStyle(.secondary)
                 } else {
-                    Text("Double-click to add.").font(.caption).foregroundStyle(.secondary)
+                    Text(tr("Double-click to add.", "두 번 클릭하면 추가돼요.")).font(.caption).foregroundStyle(.secondary)
                 }
                 if RackModel.vst3Supported {
                     Button("Rescan VST3") { Task { await model.scanVST3(force: true) } }

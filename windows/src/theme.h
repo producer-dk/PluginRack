@@ -27,9 +27,12 @@ struct FaceLayout {
     int plaqueH = 32;  // scaled
     int scale96 = 96;  // DPI
     std::wstring chainHint;
+    std::wstring version;    // small "v1.1.3" after the social icons
+    std::wstring updateText; // brass pill after the version ("Update 1.1.4", "Downloading 40%"); empty = none
     RECT youtube{};    // filled in by paintFace: hit areas
     RECT instagram{};
     RECT brand{};
+    RECT update{};     // the update pill (empty when none)
 };
 
 /// Renders the whole static face (gradient, brushing, modules, plaques, screws, footer) into `dc`.

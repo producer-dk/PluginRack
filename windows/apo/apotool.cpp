@@ -3,6 +3,7 @@
 //   PluginRackAPOSetup.exe --install | --uninstall | --check   (silent-ish, result via exit code + message)
 // Install: copies PluginRackAPO.dll to Program Files, registers the COM class and the APO, attaches it as
 // the mode effect (MFX) of the default output device (backing up what was there), restarts Audiosrv.
+#include "../src/lang.h"
 #include "apo_defs.h"
 #include "apo_shared.h"
 #include "apo_arch.h"
@@ -522,8 +523,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, LPWSTR, int) {
   }
   LocalFree(argv);
   if (!choice) choice = MessageBoxW(nullptr,
-      L"dk PLUG-IN-RACK APO\n\n"
-      L"[Yes] Install on the default output\n[No] Uninstall (restore the original settings)\n[Cancel] Check only",
+      tr(L"dk PLUG-IN-RACK APO\n\n"
+         L"[Yes] Install on the default output\n[No] Uninstall (restore the original settings)\n[Cancel] Check only",
+         L"dk PLUG-IN-RACK APO\n\n"
+         L"[예] 기본 출력 장치에 설치\n[아니요] 제거 (원래 설정으로 되돌림)\n[취소] 확인만"),
       L"dk PLUG-IN-RACK APO", MB_YESNOCANCEL | MB_ICONQUESTION);
   const wchar_t *what = L"Check";
   bool ok = true;
@@ -531,7 +534,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, LPWSTR, int) {
   else if (choice == IDNO) { what = L"Uninstall"; ok = uninstall(); }
   else check();
   writeLogFile(what);
-  std::wstring msg = std::wstring(what) + (ok ? L" done\n\n" : L" failed\n\n") + gLog;
+  std::wstring msg = korean() ? std::wstring(choice == IDYES ? L"설치" : choice == IDNO ? L"제거" : L"확인") + (ok ? L" 완료\n\n" : L" 실패\n\n") + gLog
+                              : std::wstring(what) + (ok ? L" done\n\n" : L" failed\n\n") + gLog;
   if (!quiet || !ok) MessageBoxW(nullptr, msg.c_str(), L"dk PLUG-IN-RACK APO", MB_OK | (ok ? MB_ICONINFORMATION : MB_ICONERROR));
   CoUninitialize();
   return ok ? 0 : 1;

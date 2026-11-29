@@ -1,0 +1,2 @@
+/* Shown by macOS when asking for system audio access */
+"NSAudioCaptureUsageDescription" = "dk PLUG-IN-RACK needs system audio access to process the sound your Mac plays with your plug-ins and send it to the output you choose.";

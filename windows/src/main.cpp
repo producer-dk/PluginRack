@@ -6,7 +6,9 @@
 #include "audio.h"
 #include "common.h"
 #include "scanner.h"
+#include "lang.h"
 #include "theme.h"
+#include "updater.h"
 
 #include <commctrl.h>
 #include <dwmapi.h>
@@ -66,8 +68,11 @@ uint32_t newUid() {
     return u;
 }
 
-constexpr UINT WM_DEVICES = WM_APP + 1, WM_SCAN = WM_APP + 2;
-constexpr UINT_PTR TIMER_TICK = 1, TIMER_DEVICES = 2, TIMER_RESTART = 3;
+constexpr UINT WM_DEVICES = WM_APP + 1, WM_SCAN = WM_APP + 2, WM_UPDATE = WM_APP + 3, WM_UPDATE_DL = WM_APP + 4;
+constexpr UINT_PTR TIMER_TICK = 1, TIMER_DEVICES = 2, TIMER_RESTART = 3, TIMER_UPDATE = 4;
+// Newer release found by the update check (null when none), and the label of the footer pill while it downloads.
+std::unique_ptr<updater::Release> gUpdate;
+std::wstring gUpdateBusy;
 enum {
     ID_BYPASS = 100, ID_SRC, ID_OUT, ID_GAIN, ID_LIST, ID_ADD, ID_EDIT, ID_TOGGLE, ID_UP, ID_DOWN, ID_REMOVE, ID_BANNER, ID_MODE,
     ID_ABOUT,
@@ -247,7 +252,7 @@ void addPlugin(const PluginInfo &info) {
     std::string err;
     auto s = loadSlot(info.path, info.cid, info.name, info.vendor, err);
     if (!s->plug) {
-        std::wstring m = L"Couldn't load the plug-in.\n\n" + widen(info.name) + L"\n" + widen(err);
+        std::wstring m = std::wstring(tr(L"Couldn't load the plug-in.\n\n", L"플러그인을 불러오지 못했어요.\n\n")) + widen(info.name) + L"\n" + widen(err);
         MessageBoxW(gBrowser ? gBrowser : gMain, m.c_str(), productName, MB_ICONWARNING);
         return;
     }
@@ -340,7 +345,7 @@ void openEditor(Slot &s) {
     double w = 0, h = 0;
     int resizable = 0;
     if (vst3_editor_create(s.plug, &w, &h, &resizable, editorResized, &s) != 0) {
-        MessageBoxW(gMain, (widen(s.name) + L" has no editor.").c_str(), productName, MB_ICONINFORMATION);
+        MessageBoxW(gMain, (widen(s.name) + tr(L" has no editor.", L"에는 편집 화면이 없어요.")).c_str(), productName, MB_ICONINFORMATION);
         return;
     }
     DWORD style = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX | WS_CLIPCHILDREN;
@@ -354,7 +359,7 @@ void openEditor(Slot &s) {
     setClientSize(hwnd, (int)w, (int)h);
     if (vst3_editor_attach(s.plug, hwnd) != 0) {
         closeEditor(s);
-        MessageBoxW(gMain, (L"Couldn't open the " + widen(s.name) + L" editor.").c_str(), productName, MB_ICONWARNING);
+        MessageBoxW(gMain, (korean() ? widen(s.name) + L" 편집 화면을 열지 못했어요." : L"Couldn't open the " + widen(s.name) + L" editor.").c_str(), productName, MB_ICONWARNING);
         return;
     }
     ShowWindow(hwnd, SW_SHOW);
@@ -477,18 +482,24 @@ void chooseDevices(const std::wstring &systemDefault) {
 
 void updateApoBanner() {
     if (!ApoLink::archProblem().empty())
-        setBanner(ApoLink::archProblem() + L" For now, switch MODE above to \"Via virtual cable\".");
+        setBanner(ApoLink::archProblem() + tr(L" For now, switch MODE above to \"Via virtual cable\".", L" 지금은 위의 MODE를 \"Via virtual cable\"로 바꿔 주세요."));
     else if (!ApoLink::available())
-        setBanner(L"The APO components (PluginRackAPO.dll, PluginRackAPOSetup.exe) aren't next to PluginRack.exe. Reinstall dk PLUG-IN-RACK "
-                  L"or switch MODE above to \"Via virtual cable\".");
+        setBanner(tr(L"The APO components (PluginRackAPO.dll, PluginRackAPOSetup.exe) aren't next to PluginRack.exe. Reinstall dk PLUG-IN-RACK "
+                     L"or switch MODE above to \"Via virtual cable\".",
+                     L"APO 구성 요소(PluginRackAPO.dll, PluginRackAPOSetup.exe)가 PluginRack.exe 옆에 없어요. dk PLUG-IN-RACK을 다시 설치하거나 "
+                     L"위의 MODE를 \"Via virtual cable\"로 바꿔 주세요."));
     else if (gApoDevice.empty())
-        setBanner(L"dk PLUG-IN-RACK isn't applied to an output yet. Choose one under APPLY TO above, or click this banner to apply it to "
-                  L"the default output (needs admin rights).");
+        setBanner(tr(L"dk PLUG-IN-RACK isn't applied to an output yet. Choose one under APPLY TO above, or click this banner to apply it to "
+                     L"the default output (needs admin rights).",
+                     L"아직 출력 장치에 적용되지 않았어요. 위의 APPLY TO에서 장치를 고르거나, 이 안내를 누르면 기본 출력 장치에 적용해요(관리자 권한 필요)."));
     else if (gApoDllMismatch)
-        setBanner(L"The APO on \"" + deviceNameFor(gApoDevice) + L"\" doesn't fit this PC's Windows, so this device plays no sound. "
-                  L"Click this banner to apply this build again (needs admin rights).");
+        setBanner(korean() ? L"\"" + deviceNameFor(gApoDevice) + L"\"에 적용된 APO가 이 PC의 Windows와 맞지 않아 이 장치에서 소리가 나지 않아요. "
+                            L"이 안내를 누르면 이 버전으로 다시 적용해요(관리자 권한 필요)."
+                          : L"The APO on \"" + deviceNameFor(gApoDevice) + L"\" doesn't fit this PC's Windows, so this device plays no sound. "
+                            L"Click this banner to apply this build again (needs admin rights).");
     else if (!gApo.isOpen())
-        setBanner(L"Can't open the shared state folder (C:\\ProgramData\\PluginRack). Choose the device under APPLY TO again to reinstall the APO.");
+        setBanner(tr(L"Can't open the shared state folder (C:\\ProgramData\\PluginRack). Choose the device under APPLY TO again to reinstall the APO.",
+                     L"공유 상태 폴더(C:\\ProgramData\\PluginRack)를 열 수 없어요. APPLY TO에서 장치를 다시 골라 APO를 다시 설치해 주세요."));
     else
         setBanner(L"");
 }
@@ -517,11 +528,12 @@ void startApo() {
 
 void installApo(const std::wstring &endpointId) {
     std::wstring name = deviceNameFor(endpointId);
-    setBanner(L"Applying to \"" + name + L"\"… (Windows sound pauses for a moment)");
+    setBanner(korean() ? L"\"" + name + L"\"에 적용하는 중… (Windows 소리가 잠깐 멈춰요)" : L"Applying to \"" + name + L"\"… (Windows sound pauses for a moment)");
     UpdateWindow(gMain);
     int code = ApoLink::runSetup(gMain, L"--install \"" + endpointId + L"\" --quiet");
     if (code > 0)
-        MessageBoxW(gMain, (L"Couldn't apply to \"" + name + L"\". See PluginRackAPOSetup.log for details.").c_str(), productName, MB_ICONWARNING);
+        MessageBoxW(gMain, (korean() ? L"\"" + name + L"\"에 적용하지 못했어요. 자세한 내용은 PluginRackAPOSetup.log를 확인해 주세요."
+                                    : L"Couldn't apply to \"" + name + L"\". See PluginRackAPOSetup.log for details.").c_str(), productName, MB_ICONWARNING);
     gApo.open();
     saveChain();
     fillCombos();
@@ -548,21 +560,25 @@ void startEngine() {
     gEngineError.clear();
     if (gSrcId.empty()) {
         gEngineError = L"No virtual audio device";
-        setBanner(L"There's no virtual audio device to receive Windows sound. Install VB-CABLE (free, vb-audio.com/Cable) and reopen "
-                  L"dk PLUG-IN-RACK; it connects automatically. Click this banner to open the download page.");
+        setBanner(tr(L"There's no virtual audio device to receive Windows sound. Install VB-CABLE (free, vb-audio.com/Cable) and reopen "
+                     L"dk PLUG-IN-RACK; it connects automatically. Click this banner to open the download page.",
+                     L"Windows 소리를 받을 가상 오디오 장치가 없어요. VB-CABLE(무료, vb-audio.com/Cable)을 설치하고 dk PLUG-IN-RACK을 다시 열면 "
+                     L"자동으로 연결돼요. 이 안내를 누르면 다운로드 페이지가 열려요."));
     } else if (gOutId.empty()) {
         gEngineError = L"No output device";
-        setBanner(L"There's no output device (speakers, headphones…) to play to.");
+        setBanner(tr(L"There's no output device (speakers, headphones…) to play to.", L"소리를 낼 출력 장치(스피커, 헤드폰 등)가 없어요."));
     } else {
         bool routed = defaultRenderDeviceId() == gSrcId || setDefaultRenderDevice(gSrcId); // Windows plays into the cable
         std::wstring err;
         if (!gEngine.start(gSrcId, gOutId, err)) {
             gEngineError = err;
             logf("engine start failed: %s", narrow(err).c_str());
-            setBanner(L"Couldn't start audio: " + err);
+            setBanner(tr(L"Couldn't start audio: ", L"오디오를 시작하지 못했어요: ") + err);
         } else if (!routed) {
-            setBanner(L"Couldn't switch the Windows default output to \"" + deviceNameFor(gSrcId) + L"\". Pick it from the sound icon in the "
-                      L"taskbar to route Windows sound through dk PLUG-IN-RACK.");
+            setBanner(korean() ? L"Windows 기본 출력을 \"" + deviceNameFor(gSrcId) + L"\"(으)로 바꾸지 못했어요. 작업 표시줄의 소리 아이콘에서 "
+                                L"이 장치를 골라야 Windows 소리가 dk PLUG-IN-RACK을 거쳐요."
+                              : L"Couldn't switch the Windows default output to \"" + deviceNameFor(gSrcId) + L"\". Pick it from the sound icon in the "
+                                L"taskbar to route Windows sound through dk PLUG-IN-RACK.");
         } else {
             setBanner(L"");
         }
@@ -969,7 +985,7 @@ void browserIdleStatus() {
     swprintf(b, 256, L"%zu VST3 plug-ins", gScanner.plugins.size());
     std::wstring t = b;
     if (!gScanner.failed.empty()) t += L" · " + std::to_wstring(gScanner.failed.size()) + L" failed to scan";
-    if (gScanner.plugins.empty()) t = L"No VST3 plug-ins found (C:\\Program Files\\Common Files\\VST3)";
+    if (gScanner.plugins.empty()) t = tr(L"No VST3 plug-ins found (C:\\Program Files\\Common Files\\VST3)", L"VST3 플러그인을 찾지 못했어요 (C:\\Program Files\\Common Files\\VST3)");
     browserStatus(t);
 }
 
@@ -1115,6 +1131,8 @@ void rebuildFace(int w, int h) {
     gFace.scale96 = gDpi;
     gFace.plaqueH = S(32);
     gFace.chainHint = L"System audio → top to bottom → Output";
+    gFace.version = L"v" + updater::currentVersion();
+    gFace.updateText = !gUpdateBusy.empty() ? gUpdateBusy : gUpdate ? L"Update " + gUpdate->version : L"";
     theme::paintFace(gBgDC, w, h, gFace, gFontTitle, gFontSmall, gFontLogo, gFont);
     // the "Gain" caption over the knob
     RECT g{gFace.output.left, 0, gFace.output.right, 0};
@@ -1291,6 +1309,80 @@ void shutdown() {
     TerminateProcess(GetCurrentProcess(), 0);
 }
 
+/// Repaints the footer after the update state changed.
+void refreshFooter() {
+    RECT rc;
+    GetClientRect(gMain, &rc);
+    rebuildFace(rc.right, rc.bottom);
+    InvalidateRect(gMain, &gFace.footer, FALSE);
+}
+
+void openReleasePage() {
+    ShellExecuteW(gMain, L"open", gUpdate && !gUpdate->page.empty() ? gUpdate->page.c_str() : L"https://github.com/producer-dk/PluginRack/releases/latest",
+                  nullptr, nullptr, SW_SHOWNORMAL);
+}
+
+/// The footer's update pill: installed copies download, verify and run the installer; portable copies open the page.
+void onUpdateClicked() {
+    if (!gUpdate || !gUpdateBusy.empty()) return;
+    bool canInstall = updater::installedCopy() && !gUpdate->sigUrl.empty();
+    std::wstring title = korean() ? L"dk PLUG-IN-RACK " + gUpdate->version + L" 버전이 나왔어요" : L"dk PLUG-IN-RACK " + gUpdate->version + L" is available";
+    std::wstring body = korean() ? L"지금 버전은 " + updater::currentVersion() + L"이에요. " : L"You have " + updater::currentVersion() + L". ";
+    body += canInstall ? tr(L"The update is downloaded and its signature checked, then dk PLUG-IN-RACK closes, installs it and opens again. "
+                            L"Windows asks for permission once, and sound pauses for a few seconds. Your chain and settings are kept.",
+                            L"업데이트를 받아 서명을 확인한 뒤, dk PLUG-IN-RACK이 닫히고 설치한 다음 다시 열려요. "
+                            L"Windows가 한 번 권한을 묻고, 소리가 몇 초 멈춰요. 체인과 설정은 그대로 유지돼요.")
+                       : updater::installedCopy() ? tr(L"This release has to be installed from its download page.", L"이 버전은 다운로드 페이지에서 받아 설치해 주세요.")
+                                                  : tr(L"This copy runs from a folder (zip), so download the new version from the release page.",
+                                                       L"지금 폴더(zip)에서 실행 중이라, 릴리스 페이지에서 새 버전을 받아 주세요.");
+    TASKDIALOG_BUTTON buttons[] = {{1001, tr(L"Install now", L"지금 설치")}, {1002, tr(L"Release page", L"릴리스 페이지")}};
+    TASKDIALOGCONFIG d{};
+    d.cbSize = sizeof d;
+    d.hwndParent = gMain;
+    d.dwFlags = TDF_ALLOW_DIALOG_CANCELLATION | TDF_USE_COMMAND_LINKS;
+    d.pszWindowTitle = tr(L"Update", L"업데이트");
+    d.pszMainInstruction = title.c_str();
+    d.pszContent = body.c_str();
+    d.pButtons = canInstall ? buttons : buttons + 1;
+    d.cButtons = canInstall ? 2 : 1;
+    d.nDefaultButton = canInstall ? 1001 : 1002;
+    d.dwCommonButtons = TDCBF_CANCEL_BUTTON;
+    int pressed = 0;
+    if (FAILED(TaskDialogIndirect(&d, &pressed, nullptr, nullptr))) return;
+    if (pressed == 1002) openReleasePage();
+    if (pressed != 1001) return;
+    gUpdateBusy = tr(L"Downloading…", L"받는 중…");
+    refreshFooter();
+    updater::downloadAsync(gMain, WM_UPDATE_DL, *gUpdate);
+}
+
+void onUpdateProgress(WPARAM wp, LPARAM lp) {
+    if (wp <= 100) {
+        gUpdateBusy = tr(L"Downloading ", L"받는 중 ") + std::to_wstring(wp) + L"%";
+        refreshFooter();
+        return;
+    }
+    std::unique_ptr<std::wstring> text((std::wstring *)lp);
+    if (wp == updater::kDownloaded) {
+        gUpdateBusy = tr(L"Installing…", L"설치 중…");
+        refreshFooter();
+        std::wstring error;
+        if (updater::runInstaller(gMain, *text, error)) {
+            logf("update installer started, quitting");
+            shutdown(); // the installer replaces the files and starts the app again
+            return;
+        }
+        gUpdateBusy.clear();
+        refreshFooter();
+        if (!error.empty()) MessageBoxW(gMain, error.c_str(), tr(L"Update", L"업데이트"), MB_ICONWARNING);
+        return;
+    }
+    gUpdateBusy.clear();
+    refreshFooter();
+    std::wstring msg = *text + tr(L"\n\nOpen the release page to download it yourself?", L"\n\n릴리스 페이지를 열어 직접 받을까요?");
+    if (MessageBoxW(gMain, msg.c_str(), tr(L"Update", L"업데이트"), MB_ICONWARNING | MB_YESNO) == IDYES) openReleasePage();
+}
+
 HRESULT CALLBACK aboutLinkClicked(HWND dialog, UINT notification, WPARAM, LPARAM, LONG_PTR) {
     if (notification == TDN_HYPERLINK_CLICKED)
         ShellExecuteW(dialog, L"open", producerYouTube, nullptr, nullptr, SW_SHOWNORMAL);
@@ -1303,9 +1395,10 @@ void showAbout(HWND owner) {
     dialog.hwndParent = owner;
     dialog.dwFlags = TDF_ENABLE_HYPERLINKS | TDF_ALLOW_DIALOG_CANCELLATION;
     dialog.dwCommonButtons = TDCBF_CLOSE_BUTTON;
-    dialog.pszWindowTitle = L"About dk PLUG-IN-RACK";
+    dialog.pszWindowTitle = tr(L"About dk PLUG-IN-RACK", L"dk PLUG-IN-RACK 정보");
     dialog.pszMainInstruction = productName;
-    dialog.pszContent = L"Made by Producer dk\nAudio reviews and music production\n<a href=\"youtube\">Producer dk YouTube</a>";
+    dialog.pszContent = tr(L"Made by Producer dk\nAudio reviews and music production\n<a href=\"youtube\">Producer dk YouTube</a>",
+                           L"만든 사람: Producer dk\n오디오 리뷰와 음악 제작\n<a href=\"youtube\">Producer dk YouTube</a>");
     dialog.pfCallback = aboutLinkClicked;
     TaskDialogIndirect(&dialog, nullptr, nullptr, nullptr);
 }
@@ -1466,7 +1559,7 @@ LRESULT CALLBACK MainProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 POINT pt;
                 GetCursorPos(&pt);
                 ScreenToClient(hwnd, &pt);
-                if (PtInRect(&gFace.youtube, pt) || PtInRect(&gFace.instagram, pt) || PtInRect(&gFace.brand, pt)) { SetCursor(LoadCursorW(nullptr, IDC_HAND)); return TRUE; }
+                if (PtInRect(&gFace.youtube, pt) || PtInRect(&gFace.instagram, pt) || PtInRect(&gFace.brand, pt) || PtInRect(&gFace.update, pt)) { SetCursor(LoadCursorW(nullptr, IDC_HAND)); return TRUE; }
             }
             break;
         case WM_LBUTTONUP: {
@@ -1474,6 +1567,7 @@ LRESULT CALLBACK MainProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             if (PtInRect(&gFace.youtube, pt)) ShellExecuteW(hwnd, L"open", producerYouTube, nullptr, nullptr, SW_SHOWNORMAL);
             else if (PtInRect(&gFace.instagram, pt)) ShellExecuteW(hwnd, L"open", producerInstagram, nullptr, nullptr, SW_SHOWNORMAL);
             else if (PtInRect(&gFace.brand, pt)) showAbout(hwnd);
+            else if (PtInRect(&gFace.update, pt)) onUpdateClicked();
             return 0;
         }
         case WM_DRAWITEM: {
@@ -1567,10 +1661,15 @@ LRESULT CALLBACK MainProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                             }
                             std::wstring target = gDevices[di].id;
                             if (!gApoDevice.empty() && _wcsicmp(target.c_str(), gApoDevice.c_str()) == 0 && !gApoDllMismatch) return 0;
-                            std::wstring q = L"Apply dk PLUG-IN-RACK to \"" + gDevices[di].name + L"\"?\n\nThis changes the device's Windows audio effects "
-                                             L"settings, so everything played on it goes through the plug-in chain. Uninstalling the app restores the "
-                                             L"original settings.\n\nWindows asks for admin rights, and sound pauses for a moment while it's applied." +
-                                             (gApoDevice.empty() ? L"" : L"\nThe device it's on now goes back to its original settings.");
+                            std::wstring q = korean()
+                                ? L"\"" + gDevices[di].name + L"\"에 dk PLUG-IN-RACK을 적용할까요?\n\n이 장치의 Windows 오디오 효과 설정을 바꿔서, "
+                                  L"이 장치로 재생되는 모든 소리가 플러그인 체인을 거치게 돼요. 앱을 제거하면 원래 설정으로 돌아가요.\n\n"
+                                  L"Windows가 관리자 권한을 묻고, 적용하는 동안 소리가 잠깐 멈춰요." +
+                                  std::wstring(gApoDevice.empty() ? L"" : L"\n지금 적용된 장치는 원래 설정으로 돌아가요.")
+                                : L"Apply dk PLUG-IN-RACK to \"" + gDevices[di].name + L"\"?\n\nThis changes the device's Windows audio effects "
+                                  L"settings, so everything played on it goes through the plug-in chain. Uninstalling the app restores the "
+                                  L"original settings.\n\nWindows asks for admin rights, and sound pauses for a moment while it's applied." +
+                                  std::wstring(gApoDevice.empty() ? L"" : L"\nThe device it's on now goes back to its original settings.");
                             if (MessageBoxW(hwnd, q.c_str(), productName, MB_OKCANCEL | MB_ICONQUESTION) == IDOK) installApo(target);
                             else fillCombos();
                             return 0;
@@ -1593,10 +1692,22 @@ LRESULT CALLBACK MainProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         case WM_TIMER:
             if (wp == TIMER_TICK) tick();
             else if (wp == TIMER_DEVICES) { KillTimer(hwnd, TIMER_DEVICES); devicesChanged(); }
+            else if (wp == TIMER_UPDATE) updater::checkAsync(hwnd, WM_UPDATE);
             else if (wp == TIMER_RESTART) { KillTimer(hwnd, TIMER_RESTART); devicesChanged(); if (!gEngine.running()) startEngine(); }
             return 0;
         case WM_DEVICES:
             SetTimer(hwnd, TIMER_DEVICES, 400, nullptr);
+            return 0;
+        case WM_UPDATE: {
+            std::unique_ptr<updater::Release> r((updater::Release *)lp);
+            if (gUpdateBusy.empty() && (!gUpdate || updater::newer(r->version, gUpdate->version) || r->sigUrl != gUpdate->sigUrl)) {
+                gUpdate = std::move(r);
+                refreshFooter();
+            }
+            return 0;
+        }
+        case WM_UPDATE_DL:
+            onUpdateProgress(wp, lp);
             return 0;
         case WM_SCAN:
             if (wp == (WPARAM)-1) {
@@ -1715,6 +1826,8 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show) {
     logf("chain restored: %zu", gSlots.size()); startEngine();
     logf("startEngine returned"); watchDevices(hwnd, WM_DEVICES);
     SetTimer(hwnd, TIMER_TICK, 16, nullptr);
+    updater::checkAsync(hwnd, WM_UPDATE);
+    SetTimer(hwnd, TIMER_UPDATE, 24 * 60 * 60 * 1000, nullptr); // and once a day while it stays open
 
     MSG m;
     while (GetMessageW(&m, nullptr, 0, 0) > 0) {

@@ -1,4 +1,5 @@
 #include "audio.h"
+#include "lang.h"
 
 #include <audioclient.h>
 #include <avrt.h>
@@ -366,8 +367,8 @@ void Engine::reportInit(int bit, bool ok, const std::wstring &err) {
 
 bool Engine::start(const std::wstring &sourceId, const std::wstring &outputId, std::wstring &err) {
     stop();
-    if (sourceId.empty() || outputId.empty()) { err = L"No device selected"; return false; }
-    if (sourceId == outputId) { err = L"Source and output are the same device"; return false; }
+    if (sourceId.empty() || outputId.empty()) { err = tr(L"No device selected", L"장치가 선택되지 않았어요"); return false; }
+    if (sourceId == outputId) { err = tr(L"Source and output are the same device", L"SOURCE와 OUTPUT이 같은 장치예요"); return false; }
     quit_ = false;
     deviceLost = false;
     initDone_ = 0;
@@ -381,7 +382,7 @@ bool Engine::start(const std::wstring &sourceId, const std::wstring &outputId, s
     bool done = initCv_.wait_for(lk, std::chrono::seconds(6), [&] { return initFailed_ || initDone_ == 3; });
     bool ok = done && !initFailed_;
     if (!ok) {
-        err = initFailed_ ? initErr_ : L"The audio device isn't responding";
+        err = initFailed_ ? initErr_ : tr(L"The audio device isn't responding", L"오디오 장치가 응답하지 않아요");
         lk.unlock();
         stop();
         return false;
@@ -417,7 +418,7 @@ void Engine::captureMain(std::wstring id) {
         Com<IAudioCaptureClient> cap;
         WAVEFORMATEX *wfx = nullptr;
         HRESULT hr;
-        if (!enumerator(e)) { reportInit(1, false, L"Can't open the audio system"); goto done; }
+        if (!enumerator(e)) { reportInit(1, false, tr(L"Can't open the audio system", L"오디오 시스템을 열 수 없어요")); goto done; }
         if (FAILED(hr = e->GetDevice(id.c_str(), dev.put()))) { reportInit(1, false, hrText(L"Opening the source device", hr)); goto done; }
         if (FAILED(hr = dev->Activate(kIID_IAudioClient, CLSCTX_ALL, nullptr, (void **)client.put()))) { reportInit(1, false, hrText(L"Activating the source device", hr)); goto done; }
         if (FAILED(hr = client->GetMixFormat(&wfx))) { reportInit(1, false, hrText(L"Reading the source format", hr)); goto done; }
@@ -479,7 +480,7 @@ void Engine::renderMain(std::wstring id) {
         UINT32 bufFrames = 0;
         REFERENCE_TIME defPeriod = 0, minPeriod = 0;
         Fmt f;
-        if (!enumerator(e)) { reportInit(2, false, L"Can't open the audio system"); goto done; }
+        if (!enumerator(e)) { reportInit(2, false, tr(L"Can't open the audio system", L"오디오 시스템을 열 수 없어요")); goto done; }
         if (FAILED(hr = e->GetDevice(id.c_str(), dev.put()))) { reportInit(2, false, hrText(L"Opening the output device", hr)); goto done; }
         if (FAILED(hr = dev->Activate(kIID_IAudioClient, CLSCTX_ALL, nullptr, (void **)client.put()))) { reportInit(2, false, hrText(L"Activating the output device", hr)); goto done; }
         if (FAILED(hr = client->GetMixFormat(&wfx))) { reportInit(2, false, hrText(L"Reading the output format", hr)); goto done; }

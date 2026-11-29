@@ -22,7 +22,7 @@ source ../scripts/version.sh
 APP_SIGN=${APP_SIGN:-"Apple Distribution"}
 INSTALLER_SIGN=${INSTALLER_SIGN:-"3rd Party Mac Developer Installer"}
 
-./build.sh
+APP_STORE=1 ./build.sh   # without the in-app updater (the App Store updates this build)
 OUT=build/app-store
 APP="$OUT/$PR_PRODUCT_NAME.app"
 PKG="$OUT/$PR_PACKAGE_NAME-$PR_VERSION-appstore.pkg"

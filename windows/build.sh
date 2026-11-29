@@ -11,7 +11,7 @@ source ../scripts/version.sh
 SDK=$ROOT/third_party/vst3sdk
 source ./toolchain.sh
 mkdir -p $OBJ $DIST
-DEFS=(-DRELEASE=1 -DUNICODE -D_UNICODE -DNOMINMAX -D_WIN32_WINNT=0x0A00)
+DEFS=(-DRELEASE=1 -DUNICODE -D_UNICODE -DNOMINMAX -D_WIN32_WINNT=0x0A00 "-DPR_VERSION_W=L\"$PR_VERSION\"")
 FLAGS=(-c -O2 -std=c++17 -I$SDK -I$ROOT/shared/vst3host -Isrc $DEFS -municode)
 SDKSRCS=(
   $SDK/base/source/fobject.cpp $SDK/base/source/baseiids.cpp $SDK/base/source/fstring.cpp
@@ -70,7 +70,7 @@ $WINDRES $RCDEFS res/app.rc -O coff -o $OBJ/app.res
 $WINDRES $RCDEFS res/vst3scan.rc -O coff -o $OBJ/vst3scan.res
 $WINDRES $RCDEFS apo/apo.rc -O coff -o $OBJ/apo.res
 $WINDRES $RCDEFS apo/apotool.rc -O coff -o $OBJ/apotool.res
-LIBS=(-lole32 -loleaut32 -luuid -lcomctl32 -lcomdlg32 -lgdi32 -lgdiplus -luser32 -lshell32 -lshlwapi -lavrt -lksuser -lwinmm -ldwmapi -luxtheme -lpropsys)
+LIBS=(-lole32 -loleaut32 -luuid -lcomctl32 -lcomdlg32 -lgdi32 -lgdiplus -luser32 -lshell32 -lshlwapi -lavrt -lksuser -lwinmm -ldwmapi -luxtheme -lpropsys -lwinhttp -lbcrypt)
 LDFLAGS=($LDSTATIC -municode)
 $CXX $LDFLAGS -mwindows $appobjs $OBJ/app.res $OBJ/libvst3host.a $LIBS -o $DIST/PluginRack.exe
 $CXX $LDFLAGS -mconsole $OBJ/vst3scan.o $OBJ/vst3scan.res $OBJ/app_common.o $OBJ/libvst3host.a $LIBS -o $DIST/vst3scan.exe

@@ -13,7 +13,10 @@ mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 BRIDGE=../shared/vst3host/vst3host.h
 LINK=(build/obj/libvst3host.a -lc++ -framework Cocoa -framework CoreFoundation)
 
-swiftc -O -parse-as-library -swift-version 5 \
+# APP_STORE=1 (mac/app-store/build-app-store.sh) leaves out the in-app updater: the App Store updates that build.
+SWIFT_DEFS=()
+[[ -n "${APP_STORE:-}" ]] && SWIFT_DEFS=(-D APP_STORE)
+swiftc -O -parse-as-library -swift-version 5 $SWIFT_DEFS \
   -target arm64-apple-macos14.4 \
   -import-objc-header $BRIDGE \
   -framework AVFoundation -framework AudioToolbox -framework CoreAudio \
@@ -32,6 +35,8 @@ swiftc -O -swift-version 5 -target arm64-apple-macos14.4 \
 cp Info.plist "$APP/Contents/Info.plist"
 /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $PR_VERSION" -c "Set :CFBundleVersion $PR_BUILD" "$APP/Contents/Info.plist"
 cp Resources/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
+# en / ko: the system audio permission text (and standard macOS menus) follow the system language
+cp -R Resources/en.lproj Resources/ko.lproj "$APP/Contents/Resources/"
 codesign --force --sign - "$APP/Contents/MacOS/vst3scan"
 # Ad-hoc signatures change every build; pinning the designated requirement to the bundle ID keeps
 # macOS privacy permissions (system audio recording) attached to the app across rebuilds.

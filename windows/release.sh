@@ -52,5 +52,11 @@ NSIS_ARM64=()
 if [[ -d build/stage-arm64 ]]; then
   ( cd build/stage-arm64 && zip -q -X "../release/$PR_PACKAGE_NAME-$VER-windows-arm64.zip" PluginRack.exe vst3scan.exe PluginRackAPO.dll PluginRackAPOSetup.exe README.txt )
 fi
+# Signature for the in-app updater (key: $UPDATE_SIGNING_KEY or ~/.config/dk-plug-in-rack/update-signing-key.pem)
+if [[ -n "${UPDATE_SIGNING_KEY:-}" || -f ~/.config/dk-plug-in-rack/update-signing-key.pem ]]; then
+  for f in build/release/*-windows-setup.exe; do ../scripts/sign-update.sh "$f"; done
+else
+  echo "no update signing key: installer not signed for the in-app updater" >&2
+fi
 shasum -a 256 build/release/*
 echo "Release: windows/build/release ($VER build $PR_BUILD)"

@@ -222,6 +222,30 @@ void paintFace(HDC dc, int w, int h, FaceLayout &l, HFONT plaqueFont, HFONT smal
         float dot = sc(1.8f, dpi);
         gg.g.FillEllipse(&white, cx + sc(3.4f, dpi) - dot / 2, cy - sc(3.4f, dpi) - dot / 2, dot, dot);
     }
+    // version, then the update pill
+    l.update = RECT{};
+    int vx = l.instagram.right + (int)sc(14, dpi);
+    if (!l.version.empty()) {
+        RECT vr{vx, f.top, vx + textWidth(dc, l.version, smallFont) + 2, f.bottom};
+        text(dc, l.version, vr, smallFont, kInkDim, DT_SINGLELINE | DT_VCENTER | DT_LEFT);
+        vx = vr.right + (int)sc(10, dpi);
+    }
+    if (!l.updateText.empty()) {
+        int uw = textWidth(dc, l.updateText, smallFont) + (int)sc(20, dpi), uh = (int)sc(20, dpi);
+        l.update = RECT{vx, (f.top + f.bottom - uh) / 2, vx + uw, (f.top + f.bottom - uh) / 2 + uh};
+        {
+            G gg(dc);
+            GraphicsPath p;
+            RectF ur = F(l.update);
+            ur.Inflate(-0.5f, -0.5f);
+            roundRect(p, ur, ur.Height / 2);
+            LinearGradientBrush fill(PointF(ur.X, ur.Y), PointF(ur.X, ur.Y + ur.Height + 1), C(0xffe7b8), C(0xc58a43));
+            gg.g.FillPath(&fill, &p);
+            Pen edge(C(0x8a5a2a), 1);
+            gg.g.DrawPath(&edge, &p);
+        }
+        text(dc, l.updateText, l.update, smallFont, rgb(0x2a1a08), DT_SINGLELINE | DT_VCENTER | DT_CENTER);
+    }
     int cw = textWidth(dc, L"Producer dk", plaqueFont);
     RECT c1{f.left, f.top, f.right - m - cw - (int)sc(4, dpi), f.bottom};
     text(dc, L"Produced by", c1, bodyFont, kInkDim, DT_SINGLELINE | DT_VCENTER | DT_RIGHT);

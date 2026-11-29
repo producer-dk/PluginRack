@@ -211,7 +211,7 @@ struct BrassKnob: View {
             }
             .onEnded { _ in dragStart = nil })
         .onTapGesture(count: 2) { value = 0 }
-        .help("Drag up or down (Shift: fine, double-click: 0 dB)")
+        .help(tr("Drag up or down (Shift: fine, double-click: 0 dB)", "위아래로 드래그 (Shift: 미세 조절, 더블클릭: 0 dB)"))
         .accessibilityElement()
         .accessibilityLabel("Gain")
         .accessibilityValue(String(format: "%+.1f dB", value))
@@ -252,6 +252,11 @@ struct RackFooter: View {
             .help("Producer dk YouTube")
             Link(destination: URL(string: "https://www.instagram.com/4delight/")!) { InstagramGlyph() }
                 .help("Producer dk Instagram")
+            Text("v\(rackVersion)").font(.system(size: 11).monospacedDigit()).foregroundStyle(Rack.inkDim)
+                .padding(.leading, 2)
+            #if !APP_STORE
+            UpdatePill()
+            #endif
             Spacer()
             (Text("Produced by ").foregroundStyle(Rack.inkDim) + Text("Producer dk").foregroundStyle(Rack.brassHi).bold())
                 .font(.system(size: 13))
@@ -261,3 +266,25 @@ struct RackFooter: View {
         .overlay(alignment: .top) { Rectangle().fill(.black.opacity(0.35)).frame(height: 1) }
     }
 }
+
+#if !APP_STORE
+/// Brass pill after the version when a newer release exists (or while it downloads / installs).
+struct UpdatePill: View {
+    @ObservedObject private var updater = Updater.shared
+    var body: some View {
+        if let text = updater.pillText {
+            Button { updater.pillClicked() } label: {
+                Text(text)
+                    .font(.system(size: 11, weight: .semibold).monospacedDigit())
+                    .foregroundStyle(Rack.hex(0x2a1a08))
+                    .padding(.horizontal, 10)
+                    .frame(height: 20)
+                    .background(Capsule().fill(LinearGradient(colors: [Rack.brassHi, Rack.hex(0xc58a43)], startPoint: .top, endPoint: .bottom)))
+                    .overlay(Capsule().strokeBorder(Rack.hex(0x8a5a2a), lineWidth: 1))
+            }
+            .buttonStyle(.plain)
+            .help(tr("A newer version of \(rackProductName) is available", "\(rackProductName) 새 버전이 나왔어요"))
+        }
+    }
+}
+#endif

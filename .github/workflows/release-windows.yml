@@ -103,6 +103,18 @@ jobs:
           wait-for-completion-timeout-in-seconds: 86400
           output-artifact-directory: windows/build/release
 
+      # The in-app updater only runs an installer whose .sig matches the public key built into the app
+      # (scripts/sign-update.sh). Without the secret the release still works; the app then links to this page.
+      - name: Sign installer for the in-app updater
+        env:
+          UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
+        run: |
+          if [[ -z "$UPDATE_SIGNING_KEY" ]]; then
+            echo "::warning::UPDATE_SIGNING_KEY is not set: no .sig, so the app offers the release page instead of installing"
+            exit 0
+          fi
+          for f in windows/build/release/*-${{ steps.ver.outputs.version }}-windows-setup.exe; do scripts/sign-update.sh "$f"; done
+
       # Same installer under a name without the version, so that
       # https://github.com/<repo>/releases/latest/download/dk-plug-in-rack-windows-setup.exe always gets the newest one.
       - name: Fixed-name installer
