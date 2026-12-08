@@ -18,6 +18,12 @@ DMG="$OUT/$PR_PACKAGE_NAME-$VER-mac.dmg"
 rm -rf build/release; mkdir -p "$STAGE"
 
 ENT=Resources/PluginRack.entitlements
+# ~/Documents syncs with iCloud, which keeps adding attributes (even quarantine) that codesign refuses:
+# sign a clean copy outside it.
+CLEAN=$(mktemp -d)
+trap 'rm -rf "$CLEAN"' EXIT
+ditto --noextattr --norsrc "$APP" "$CLEAN/$PR_PRODUCT_NAME.app"
+APP="$CLEAN/$PR_PRODUCT_NAME.app"
 if [[ -n "${DEVELOPER_ID:-}" ]]; then
   echo "Signing with: $DEVELOPER_ID"
   codesign --force --options runtime --timestamp --sign "$DEVELOPER_ID" "$APP/Contents/MacOS/vst3scan"

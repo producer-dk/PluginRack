@@ -36,7 +36,9 @@ cp Info.plist "$APP/Contents/Info.plist"
 /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $PR_VERSION" -c "Set :CFBundleVersion $PR_BUILD" "$APP/Contents/Info.plist"
 cp Resources/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
 # en / ko: the system audio permission text (and standard macOS menus) follow the system language
-cp -R Resources/en.lproj Resources/ko.lproj "$APP/Contents/Resources/"
+# ditto without attributes: files in ~/Documents carry iCloud/quarantine attributes that codesign refuses.
+for l in en ko; do ditto --noextattr --norsrc Resources/$l.lproj "$APP/Contents/Resources/$l.lproj"; done
+xattr -cr "$APP"
 codesign --force --sign - "$APP/Contents/MacOS/vst3scan"
 # Ad-hoc signatures change every build; pinning the designated requirement to the bundle ID keeps
 # macOS privacy permissions (system audio recording) attached to the app across rebuilds.
