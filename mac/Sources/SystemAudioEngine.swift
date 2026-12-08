@@ -237,6 +237,9 @@ final class SystemAudioEngine {
     private var aggregateID = AudioObjectID(kAudioObjectUnknown)
     var aggregateDeviceID: AudioObjectID { aggregateID }
     private var procID: AudioDeviceIOProcID?
+    /// Input channels of the aggregate that come before the tap. An output device that also has inputs (an audio
+    /// interface such as Black Lion Revolution 2x2) puts its own inputs first; reading those gave silence.
+    private var tapChannelOffset = 0
 
     // Render-thread chain, swapped under a lock.
     private var lock = os_unfair_lock()
@@ -297,6 +300,10 @@ final class SystemAudioEngine {
         try check(AudioHardwareCreateAggregateDevice(dict as CFDictionary, &aggregateID),
                   "AudioHardwareCreateAggregateDevice")
 
+        // The stereo tap's channels follow the output device's own input channels, if it has any.
+        let aggregateInputs = CA.inputChannelCount(aggregateID)
+        tapChannelOffset = max(0, aggregateInputs - 2)
+
         sampleRate = (try? getScalar(aggregateID, kAudioDevicePropertyNominalSampleRate,
                                      kAudioObjectPropertyScopeGlobal, Float64(48000))) ?? 48000
         gHostSampleRate = sampleRate
@@ -343,6 +350,7 @@ final class SystemAudioEngine {
         if tapID != kAudioObjectUnknown { AudioHardwareDestroyProcessTap(tapID) }
         procID = nil
         aggregateID = AudioObjectID(kAudioObjectUnknown)
+        tapChannelOffset = 0
         tapID = AudioObjectID(kAudioObjectUnknown)
         isRunning = false
         inPeak = 0
@@ -370,15 +378,15 @@ final class SystemAudioEngine {
             return
         }
 
-        // Deinterleave tap input (any layout) into bufA L/R.
+        // Deinterleave tap input (any layout, after the output device's own inputs) into bufA L/R.
         var src = bufA, dst = bufB
         memset(src.0, 0, frames * 4)
         memset(src.1, 0, frames * 4)
-        var ch = 0
+        var ch = -tapChannelOffset
         for b in UnsafeMutableAudioBufferListPointer(UnsafeMutablePointer(mutating: input)) {
             guard let d = b.mData?.assumingMemoryBound(to: Float.self) else { ch += Int(b.mNumberChannels); continue }
             let n = Int(b.mNumberChannels)
-            for c in 0..<n where ch + c < 2 {
+            for c in 0..<n where ch + c >= 0 && ch + c < 2 {
                 let target = (ch + c == 0) ? src.0 : src.1
                 for i in 0..<frames { target[i] = d[i * n + c] }
             }

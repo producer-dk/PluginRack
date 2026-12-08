@@ -62,7 +62,15 @@ enum CA {
     }
 
     static func outputChannelCount(_ dev: AudioObjectID) -> Int {
-        var a = addr(kAudioDevicePropertyStreamConfiguration, kAudioObjectPropertyScopeOutput)
+        channelCount(dev, kAudioObjectPropertyScopeOutput)
+    }
+
+    static func inputChannelCount(_ dev: AudioObjectID) -> Int {
+        channelCount(dev, kAudioObjectPropertyScopeInput)
+    }
+
+    static func channelCount(_ dev: AudioObjectID, _ scope: AudioObjectPropertyScope) -> Int {
+        var a = addr(kAudioDevicePropertyStreamConfiguration, scope)
         var size: UInt32 = 0
         guard AudioObjectGetPropertyDataSize(dev, &a, 0, nil, &size) == noErr, size > 0 else { return 0 }
         let raw = UnsafeMutableRawPointer.allocate(byteCount: Int(size), alignment: 16)
