@@ -44,6 +44,11 @@ cp app-store/AppStore.entitlements "$ENT"
 
 # App Store processing rejects extended attributes inside the bundle (error 91109), e.g. the quarantine flag on a
 # provisioning profile from ~/Downloads. Strip them all before signing.
+# Sign outside ~/Documents: iCloud keeps adding Finder attributes there, which codesign refuses.
+SIGNDIR=$(mktemp -d)
+trap 'rm -rf "$SIGNDIR"' EXIT
+ditto --noextattr --norsrc "$APP" "$SIGNDIR/$PR_PRODUCT_NAME.app"
+APP="$SIGNDIR/$PR_PRODUCT_NAME.app"
 xattr -cr "$APP"
 codesign --force --timestamp --sign "$APP_SIGN" --entitlements "$ENT" "$APP"
 codesign --verify --deep --strict "$APP"

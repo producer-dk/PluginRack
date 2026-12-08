@@ -38,9 +38,15 @@ cp Resources/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
 # en / ko: the system audio permission text (and standard macOS menus) follow the system language
 # ditto without attributes: files in ~/Documents carry iCloud/quarantine attributes that codesign refuses.
 for l in en ko; do ditto --noextattr --norsrc Resources/$l.lproj "$APP/Contents/Resources/$l.lproj"; done
-xattr -cr "$APP"
-codesign --force --sign - "$APP/Contents/MacOS/vst3scan"
+# ~/Documents syncs with iCloud, which keeps putting Finder attributes on the bundle that codesign refuses:
+# sign a clean copy outside it, then put it back.
+SIGNDIR=$(mktemp -d)
+ditto --noextattr --norsrc "$APP" "$SIGNDIR/app.app"
+codesign --force --sign - "$SIGNDIR/app.app/Contents/MacOS/vst3scan"
 # Ad-hoc signatures change every build; pinning the designated requirement to the bundle ID keeps
 # macOS privacy permissions (system audio recording) attached to the app across rebuilds.
-codesign --force --sign - -r='designated => identifier "local.pluginrack.app"' "$APP"
+codesign --force --sign - -r='designated => identifier "local.pluginrack.app"' "$SIGNDIR/app.app"
+rm -rf "$APP"
+ditto --noextattr --norsrc "$SIGNDIR/app.app" "$APP"
+rm -rf "$SIGNDIR"
 echo "Built $APP ($PR_VERSION build $PR_BUILD)"
