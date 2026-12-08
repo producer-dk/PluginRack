@@ -219,6 +219,48 @@ std::unique_ptr<Slot> loadSlot(const std::string &path, const std::string &cid, 
     return s;
 }
 
+/// APO mode: the mirror is only needed while its editor is open. Holding it loaded keeps the plug-in's binary
+/// mapped in PluginRack.exe, so its installer can't replace it; unload it and keep its state instead.
+void parkMirror(Slot &s) {
+    if (!apoMode() || !s.plug || s.editor) return;
+    s.lastState = slotState(s);
+    s.savedState = s.lastState;
+    vst3_unload(s.plug);
+    s.plug = nullptr;
+    s.prepared = false;
+    s.parked = true;
+}
+
+void parkMirrors() {
+    for (auto &s : gSlots) parkMirror(*s);
+}
+
+/// Loads a parked mirror again with its saved state. False if the plug-in no longer loads.
+bool unparkMirror(Slot &s) {
+    if (!s.parked) return s.plug != nullptr;
+    s.parked = false;
+    char e[512] = {0};
+    s.plug = vst3_load(s.path.c_str(), s.cid.c_str(), e, sizeof e);
+    if (!s.plug) {
+        s.loadError = toUtf8(e);
+        logf("reload %s failed: %s", s.name.c_str(), s.loadError.c_str());
+        InvalidateRect(gList, nullptr, FALSE);
+        return false;
+    }
+    s.loadError.clear();
+    vst3_set_edit_listener(s.plug, onEditorEdit, &s);
+    if (!s.savedState.empty()) {
+        auto bytes = b64decode(s.savedState);
+        vst3_set_state(s.plug, bytes.data(), (int)bytes.size());
+    }
+    prepareSlot(s);
+    return true;
+}
+
+void unparkMirrors() {
+    for (auto &s : gSlots) unparkMirror(*s);
+}
+
 void refreshList(int select = -2) {
     int sel = select == -2 ? (int)SendMessageW(gList, LB_GETCURSEL, 0, 0) : select;
     SendMessageW(gList, WM_SETREDRAW, FALSE, 0);
@@ -281,6 +323,7 @@ void addPlugin(const PluginInfo &info) {
     commitChain();
     refreshList(at);
     openEditor(*raw);
+    parkMirror(*raw); // only if no editor opened
 }
 
 void restoreChain() {
@@ -353,6 +396,10 @@ void editorResized(void *ctx, double w, double h) {
 }
 
 void openEditor(Slot &s) {
+    if (s.parked && !unparkMirror(s)) {
+        MessageBoxW(gMain, (L"Couldn't load " + widen(s.name) + L".\n\n" + widen(s.loadError)).c_str(), productName, MB_ICONWARNING);
+        return;
+    }
     if (!s.plug) return;
     if (s.editor) {
         ShowWindow(s.editor, SW_RESTORE);
@@ -391,6 +438,7 @@ void closeEditor(Slot &s) {
     SetWindowLongPtrW(h, GWLP_USERDATA, 0);
     DestroyWindow(h);
     saveChain();
+    parkMirror(s);
 }
 
 // ---------------------------------------------------------------- devices & engine
@@ -551,6 +599,7 @@ void startApo() {
     gApo.setGain(gEngine.masterGain);
     prepareAll();
     commitChain(); // also hands the chain to the APO
+    parkMirrors();
     fillCombos();
     updateApoBanner();
     updateStatus();
@@ -615,6 +664,7 @@ void neutralizeApo() {
 
 void startEngine() {
     if (apoMode()) { startApo(); return; }
+    unparkMirrors(); // cable mode runs the instances themselves
     for (auto &s : gSlots) s->prepared = false;
     {
         std::lock_guard<std::mutex> g(gEngine.chainMutex); // nothing is processed while devices change
@@ -923,7 +973,7 @@ struct SlotLook {
 };
 
 SlotLook slotLook(Slot &s) {
-    if (!s.plug) return {L"Load failed", kRed};
+    if (!s.plug && !s.parked) return {L"Load failed", kRed};
     if (s.bypassed) return {L"Off", kGray};
     if (apoMode()) {
         if (!gApo.alive()) return {L"Idle", kGray};
@@ -950,7 +1000,7 @@ void drawChainItem(const DRAWITEMSTRUCT *d) {
     SetViewportOrgEx(mem, -rc.left, -rc.top, nullptr); // draw in list coordinates
     blitBg(mem, gList, rc);
     bool sel = (d->itemState & ODS_SELECTED) && GetFocus() == gList;
-    bool dim = s.bypassed || !s.plug;
+    bool dim = s.bypassed || (!s.plug && !s.parked);
     RowParts p = rowParts(rc);
     bool marker = gDragging && gInsertAt == (int)d->itemID && gInsertAt != gDragFrom && gInsertAt != gDragFrom + 1;
     theme::drawRowCard(mem, p.card, sel, false, gDpi);

@@ -41,6 +41,7 @@ struct Slot {
     HWND editor = nullptr;
     // APO mode: this instance is a mirror for the editor; the APO runs the real one (matched by uid).
     uint32_t uid = 0;
+    bool parked = false;            // mirror unloaded while its editor is closed (so its files aren't locked)
     std::string lastState;          // base64 state as last saved (also sent to the APO)
     bool apoKnown = false;          // the APO reported this slot
     int apoCode = 0, apoLast = 0;   // prapo::SlotState, last process status
