@@ -1,7 +1,7 @@
 # yaml-language-server: $schema=https://aka.ms/winget-manifest.defaultLocale.1.9.0.schema.json
 
 PackageIdentifier: ProducerDK.PluginRack
-PackageVersion: 1.1.8
+PackageVersion: 1.1.9
 PackageLocale: en-US
 Publisher: Producer dk
 PublisherUrl: https://www.youtube.com/@Producerdk
@@ -27,6 +27,6 @@ Tags:
 - plugin-host
 - system-audio
 - vst3
-ReleaseNotesUrl: https://github.com/producer-dk/PluginRack/releases/tag/v1.1.8
+ReleaseNotesUrl: https://github.com/producer-dk/PluginRack/releases/tag/v1.1.9
 ManifestType: defaultLocale
 ManifestVersion: 1.9.0
