@@ -24,20 +24,20 @@ winget으로 설치하면 브라우저에서 받은 파일이 아니라서, 서�
 
 1. 매니페스트를 검사해요.
    ```
-   winget validate packaging\winget\manifests\p\ProducerDK\PluginRack\1.1.7
+   winget validate packaging\winget\manifests\p\ProducerDK\PluginRack\1.1.8
    ```
 2. 실제로 설치되는지 확인해요. 로컬 매니페스트 설치를 한 번 켜야 해요(관리자 PowerShell).
    ```
    winget settings --enable LocalManifestFiles
-   winget install --manifest packaging\winget\manifests\p\ProducerDK\PluginRack\1.1.7
+   winget install --manifest packaging\winget\manifests\p\ProducerDK\PluginRack\1.1.8
    ```
    설치된 뒤 앱이 열리는지, "설정 > 앱"에서 제거되는지도 확인해요.
 3. 제출해요. 둘 중 편한 방법으로 하면 돼요.
    - **wingetcreate**(권장): `winget install Microsoft.WingetCreate` 후
      ```
-     wingetcreate submit --token <GitHub 토큰> packaging\winget\manifests\p\ProducerDK\PluginRack\1.1.7
+     wingetcreate submit --token <GitHub 토큰> packaging\winget\manifests\p\ProducerDK\PluginRack\1.1.8
      ```
-   - **직접 PR**: https://github.com/microsoft/winget-pkgs 를 fork하고, 위 폴더를 같은 경로(`manifests/p/ProducerDK/PluginRack/1.1.7/`)에 넣어 Pull Request를 열어요.
+   - **직접 PR**: https://github.com/microsoft/winget-pkgs 를 fork하고, 위 폴더를 같은 경로(`manifests/p/ProducerDK/PluginRack/1.1.8/`)에 넣어 Pull Request를 열어요.
 4. PR에서 자동 검사(설치 테스트, 백신 검사)가 돌고, 그 뒤 Microsoft 담당자가 검토해요. 보통 며칠 걸려요.
    첫 PR에서는 Microsoft 기여 동의(CLA)에 서명하라는 댓글이 달릴 수 있어요.
 

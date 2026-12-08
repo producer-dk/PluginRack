@@ -1,7 +1,7 @@
 # yaml-language-server: $schema=https://aka.ms/winget-manifest.installer.1.9.0.schema.json
 
 PackageIdentifier: ProducerDK.PluginRack
-PackageVersion: 1.1.7
+PackageVersion: 1.1.8
 InstallerType: nullsoft
 Scope: machine
 InstallModes:
@@ -14,15 +14,15 @@ ProductCode: PluginRack
 AppsAndFeaturesEntries:
 - DisplayName: dk PLUG-IN-RACK
   Publisher: Producer dk
-  DisplayVersion: 1.1.7
+  DisplayVersion: 1.1.8
   ProductCode: PluginRack
 # One installer holds both builds and installs the one that matches the PC.
 Installers:
 - Architecture: x64
-  InstallerUrl: https://github.com/producer-dk/PluginRack/releases/download/v1.1.7/dk-plug-in-rack-1.1.7-windows-setup.exe
-  InstallerSha256: E299ACBB26EC9D73C8224280557B1464333E35103B1CA5C1321C0006E29F718A
+  InstallerUrl: https://github.com/producer-dk/PluginRack/releases/download/v1.1.8/dk-plug-in-rack-1.1.8-windows-setup.exe
+  InstallerSha256: EDEADAD97C7773F503EE51FDB242D39C9DDCFD63D6B2CB5ECB8FA3E833CE4592
 - Architecture: arm64
-  InstallerUrl: https://github.com/producer-dk/PluginRack/releases/download/v1.1.7/dk-plug-in-rack-1.1.7-windows-setup.exe
-  InstallerSha256: E299ACBB26EC9D73C8224280557B1464333E35103B1CA5C1321C0006E29F718A
+  InstallerUrl: https://github.com/producer-dk/PluginRack/releases/download/v1.1.8/dk-plug-in-rack-1.1.8-windows-setup.exe
+  InstallerSha256: EDEADAD97C7773F503EE51FDB242D39C9DDCFD63D6B2CB5ECB8FA3E833CE4592
 ManifestType: installer
 ManifestVersion: 1.9.0
